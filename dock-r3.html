@@ -1,0 +1,1106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ourkite dock, round 3</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+ --stage:#05060a;--bg:#0a0c11;--surface:#12151c;--raised:#1b1f29;--line:rgba(255,255,255,.075);--line2:rgba(255,255,255,.13);
+ --ink:#e9ebf1;--ink2:#a4abb9;--ink3:#7e8697;--blue:#6aa2ff;--blue2:#8f8cff;--green:#45d696;--amber:#f5c353;--red:#ff7a7a;
+ --track:rgba(255,255,255,.07);--primary:#e9ebf1;--on-primary:#0a0c11;--shadow:0 10px 30px rgba(0,0,0,.45),0 2px 6px rgba(0,0,0,.35)}
+body.light{
+ --stage:#e9edf5;--bg:#f5f7fb;--surface:#ffffff;--raised:#ffffff;--line:rgba(20,36,70,.09);--line2:rgba(20,36,70,.16);
+ --ink:#16213a;--ink2:#4f5a73;--ink3:#6c768e;--blue:#1767ea;--blue2:#6d5cf0;--green:#0e9a5c;--amber:#a86a00;--red:#cc3340;
+ --track:rgba(20,36,70,.07);--primary:#1767ea;--on-primary:#ffffff;--shadow:0 12px 32px rgba(28,49,92,.14),0 2px 6px rgba(28,49,92,.08)}
+body{background:var(--stage);color:var(--ink);font:13px/1.35 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;padding:20px 16px 48px;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.tools{max-width:1180px;margin:0 auto 16px;display:flex;gap:8px;flex-wrap:wrap}
+.tools button{height:30px;padding:0 12px;border-radius:8px;border:1px solid var(--line2);background:var(--surface);color:var(--ink2);font-weight:600;font-size:12px}
+.tools button[aria-pressed=true]{background:var(--raised);color:var(--ink);box-shadow:inset 0 0 0 1px var(--blue)}
+
+.app{max-width:1180px;margin:0 auto;height:660px;background:var(--bg);border:1px solid var(--line);border-radius:14px;position:relative;display:flex;flex-direction:column;overflow:hidden}
+.term{flex:1;padding:22px 26px;font:12.5px/22px "Cascadia Mono",Consolas,monospace;color:var(--ink3)}
+.term b{color:var(--ink2);font-weight:400}
+
+/* ---------- dock ---------- */
+.dockwrap{padding:0 12px 12px;position:relative}
+.dock{height:68px;background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);display:flex;align-items:center;padding:0 8px;gap:8px}
+.edge{flex:none;height:52px;display:flex;align-items:center;justify-content:center;border-radius:12px;color:var(--ink2)}
+.edge:hover{background:var(--track);color:var(--ink)}
+.brand{width:44px}
+.open{width:96px;gap:8px;font-weight:600;font-size:12px}
+.sep{width:1px;height:28px;background:var(--line);flex:none}
+.lane{flex:1;min-width:0;position:relative;height:66px}
+.scroll{position:absolute;inset:0;display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none;scroll-behavior:smooth;padding:0 2px}
+.scroll::-webkit-scrollbar{display:none}
+.scroll{user-select:none;touch-action:pan-x}
+.scroll,.scroll .item{cursor:grab}
+.scroll.dragging,.scroll.dragging .item{cursor:grabbing}
+.scroll.dragging .item:hover{transform:none;background:transparent;border-color:transparent}
+.scroll.dragging .item .dots{opacity:0}
+.item:hover .dots{opacity:1}
+.lane.l .scroll{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 96px);mask-image:linear-gradient(90deg,transparent 0,#000 96px)}
+.lane.r .scroll{-webkit-mask-image:linear-gradient(270deg,transparent 0,#000 96px);mask-image:linear-gradient(270deg,transparent 0,#000 96px)}
+.lane.l.r .scroll{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 96px,#000 calc(100% - 96px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 96px,#000 calc(100% - 96px),transparent 100%)}
+.arrow{position:absolute;top:50%;width:30px;height:30px;margin-top:-15px;border-radius:50%;background:var(--raised);border:1px solid var(--line2);box-shadow:var(--shadow);display:grid;place-items:center;opacity:0;pointer-events:none;transform:scale(.8);transition:opacity .16s,transform .16s;z-index:2}
+.arrow.left{left:4px}.arrow.right{right:4px}
+.lane.l .arrow.left,.lane.r .arrow.right{opacity:1;pointer-events:auto;transform:none}
+
+.item{flex:none;height:52px;display:flex;align-items:center;gap:10px;padding:0 14px 0 12px;border-radius:12px;position:relative;text-align:left;border:1px solid transparent;transition:transform .14s,background .14s}
+.item:hover{background:var(--raised);border-color:var(--line);transform:translateY(-2px)}
+.item[aria-current=true]{background:var(--raised);border-color:var(--line2)}
+.item[aria-current=true]::after{content:"";position:absolute;left:50%;bottom:-6px;width:16px;height:2px;margin-left:-8px;border-radius:2px;background:var(--blue)}
+.item .txt{display:flex;flex-direction:column;gap:1px;white-space:nowrap}
+.item .n{font-weight:600;font-size:12.5px}
+.item .s{font-size:11.5px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.item.none{padding-right:12px}.item.none .n{color:var(--ink3);font-weight:500}
+.item.need{background:color-mix(in srgb,var(--amber) 12%,transparent);border-color:color-mix(in srgb,var(--amber) 38%,transparent)}
+.item.need .s{color:var(--amber);font-weight:600}
+.item .dots{position:absolute;right:4px;top:3px;width:22px;height:18px;border-radius:6px;opacity:0;color:var(--ink2);line-height:12px}
+.item:hover .dots{opacity:1;background:var(--surface);border:1px solid var(--line2)}
+/* Room for the menu button is always there, so nothing shifts under the pointer. */
+.item,.item.none{padding-right:30px}
+.item .dots{top:50%;margin-top:-9px}
+.ico{width:18px;height:18px;flex:none;display:block}
+
+/* ---------- permission sheet ---------- */
+.ask{position:absolute;width:460px;bottom:92px;background:var(--raised);border:1px solid var(--line2);border-radius:16px;box-shadow:var(--shadow);padding:14px;display:flex;flex-direction:column;gap:12px;z-index:4;transform-origin:bottom center;animation:rise .18s ease-out}
+@keyframes rise{from{opacity:0;transform:translateY(8px) scale(.98)}}
+.ask header{display:flex;align-items:center;gap:10px}
+.ask header div{flex:1;min-width:0}
+.ask h3{font-size:13.5px;font-weight:600}
+.ask header small{display:block;color:var(--ink3);font-size:11.5px;overflow-wrap:anywhere}
+.time{font-variant-numeric:tabular-nums;font-size:12px;color:var(--ink2)}
+.cmd{font:12.5px/20px "Cascadia Mono",Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;overflow-wrap:anywhere}
+.row{display:flex;gap:8px;align-items:center}
+.btn{height:32px;padding:0 6px 0 14px;border-radius:9px;font-weight:600;font-size:12.5px;display:inline-flex;align-items:center;gap:10px;border:1px solid var(--line2)}
+.btn.plain{padding:0 14px}
+.btn:hover{background:var(--track)}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.btn.primary:hover{filter:brightness(1.07)}
+.btn.ghost{border-color:transparent;color:var(--ink2);margin-left:auto;padding:0 10px}
+kbd{font:600 10.5px "Segoe UI",sans-serif;height:20px;padding:0 6px;border-radius:5px;display:inline-flex;align-items:center;background:color-mix(in srgb,currentColor 12%,transparent)}
+.timer{height:3px;border-radius:3px;background:var(--track);overflow:hidden}
+.timer i{display:block;height:100%;width:68%;border-radius:3px;background:linear-gradient(90deg,color-mix(in srgb,var(--amber) 35%,transparent),var(--amber))}
+
+/* the card points at the workspace that asks */
+.ask::after{content:"";position:absolute;bottom:-6px;left:var(--tail,50%);width:11px;height:11px;margin-left:-6px;background:var(--raised);border-right:1px solid var(--line2);border-bottom:1px solid var(--line2);transform:rotate(45deg)}
+.ask.away::after{display:none}
+.ask.leave{opacity:0;transform:translateY(8px) scale(.98);transition:opacity .16s,transform .16s;pointer-events:none}
+.timer i{transition:width 1s linear}
+.time.low,.item.need .s.low{color:var(--red)}
+.timer i.low{background:var(--red)}
+/* an arrow that leads to a request out of view */
+.arrow.calls{background:color-mix(in srgb,var(--amber) 18%,var(--raised));border-color:var(--amber);width:44px;gap:3px;display:flex;align-items:center;justify-content:center;border-radius:15px;color:var(--amber)}
+
+/* hover card */
+.peek{position:fixed;display:none;width:300px;padding:12px 13px;border-radius:14px;background:var(--raised);border:1px solid var(--line2);box-shadow:var(--shadow);z-index:7;pointer-events:none;animation:rise .14s ease-out}
+.peek h4{display:flex;gap:9px;align-items:flex-start;font-size:12.5px;font-weight:600;overflow-wrap:anywhere}
+.peek p{margin:4px 0 10px 27px;font-size:11.5px;color:var(--ink3)}
+.peek .track{margin-bottom:5px}
+.peek .ends{display:flex;justify-content:space-between;font-size:10.5px;color:var(--ink3)}
+
+/* ---------- timeline sheet ---------- */
+.sheet{position:absolute;left:12px;right:12px;bottom:92px;max-height:520px;background:var(--surface);border:1px solid var(--line2);border-radius:18px;box-shadow:var(--shadow);display:none;flex-direction:column;overflow:hidden;z-index:3;animation:rise .18s ease-out}
+.sheet.show{display:flex}
+.sheet>header{display:flex;align-items:center;gap:16px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.sheet h2{font-size:14px;font-weight:600}
+.legend{display:flex;gap:14px;font-size:11.5px;color:var(--ink3)}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:16px;height:6px;border-radius:3px}
+.body{overflow:auto;padding:4px 8px 10px;scrollbar-width:thin}
+.grid{display:grid;grid-template-columns:18px minmax(150px,250px) minmax(0,1fr) 76px;column-gap:14px;align-items:center;padding:0 10px}
+.scale{height:28px;font-size:11px;color:var(--ink3)}
+.scale div{grid-column:3;display:flex;justify-content:space-between}
+.group{height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;margin-top:6px;border-radius:8px;background:var(--track);font-weight:600;font-size:12px;width:100%;text-align:left}
+.group em{font-style:normal;color:var(--ink3);font-weight:500}
+.group .chev{margin-left:auto;color:var(--ink3);transition:transform .15s}
+.group[aria-expanded=false] .chev{transform:rotate(-90deg)}
+.line{height:38px;border-radius:9px;cursor:pointer;width:100%;text-align:left}
+.line[aria-current=true]{box-shadow:inset 0 0 0 1px var(--line2);background:var(--raised)}
+.counts{display:flex;gap:14px;font-size:12px;color:var(--ink2);margin-right:auto}
+.counts span{display:flex;align-items:center;gap:6px}
+.line:hover{background:var(--track)}
+.line .n{font-size:12.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.line .n span{color:var(--ink3);font-weight:400}
+.line .m{font-size:11.5px;color:var(--ink3);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.track{position:relative;height:8px;border-radius:4px;background:var(--track)}
+.seg{position:absolute;top:0;height:8px;border-radius:4px;min-width:8px}
+.read{background:color-mix(in srgb,var(--ink3) 55%,transparent)}
+.edit{background:linear-gradient(90deg,color-mix(in srgb,var(--green) 45%,transparent),var(--green))}
+.command{background:linear-gradient(90deg,var(--blue2),var(--blue))}
+.asked{background:var(--amber)}
+.you{width:8px;background:transparent;box-shadow:inset 0 0 0 2px var(--ink)}
+.hint{position:fixed;display:none;padding:5px 9px;border-radius:8px;background:var(--raised);border:1px solid var(--line2);box-shadow:var(--shadow);font-size:11.5px;pointer-events:none;z-index:9;white-space:nowrap}
+
+/* kite workshop */
+.gallery{max-width:1180px;margin:26px auto 0}
+.gallery h2{font-size:15px;font-weight:600}
+.gallery>p{color:var(--ink3);margin:3px 0 14px;font-size:12.5px}
+.bench{display:grid;grid-template-columns:260px minmax(0,1fr);gap:12px;margin-bottom:18px}
+@media(max-width:720px){.bench{grid-template-columns:1fr}}
+.stand,.picks{background:var(--surface);border:1px solid var(--line);border-radius:16px}
+.stand{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;text-align:center}
+.stand>svg{width:150px;height:190px}
+.stand b{font-size:13px}.stand small{color:var(--ink3);font-size:11.5px}
+.states{display:grid;grid-template-columns:repeat(6,34px);justify-items:center;row-gap:3px;font-size:9.5px;color:var(--ink3)}
+.states svg{width:22px;height:22px}
+.picks{padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.picks h3{font-size:11.5px;color:var(--ink3);font-weight:600;margin-bottom:5px}
+.opts{display:flex;flex-wrap:wrap;gap:6px}
+.opt{height:34px;min-width:34px;padding:0 8px;border-radius:9px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:6px;font-size:11.5px;color:var(--ink2)}
+.opt:hover{border-color:var(--line2);background:var(--track)}
+.opt[aria-pressed=true]{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue);color:var(--ink)}
+.opt svg{width:22px;height:22px}
+.sw{display:flex;border-radius:5px;overflow:hidden}.sw i{width:9px;height:18px}
+.shelfbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+.shelfbar button,.shelfbar a{height:30px;padding:0 12px;border-radius:8px;border:1px solid var(--line2);background:var(--surface);color:var(--ink2);font-size:12px;font-weight:600;display:inline-flex;align-items:center;text-decoration:none}
+.shelfbar button:hover,.shelfbar a:hover{color:var(--ink);background:var(--raised)}
+.jump button{height:24px;padding:0 9px;font-size:11px;font-weight:500;border-color:var(--line)}
+.shelfbar span{color:var(--ink3);font-size:12px;margin-left:auto}
+.slot{position:relative;display:grid}
+.fav{position:absolute;top:6px;right:6px;width:26px;height:26px;border-radius:8px;opacity:0;color:var(--ink3);font-size:14px;line-height:1}
+.slot:hover .fav,.fav:focus-visible,.fav[aria-pressed=true]{opacity:1}
+.fav[aria-pressed=true]{color:#ff5d7a}
+.codes{width:100%;min-height:54px;resize:vertical;margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--surface);color:var(--ink2);border:1px solid var(--line);font:11.5px/17px "Cascadia Mono",Consolas,monospace}
+.family{margin-top:14px}
+.region{margin:28px 0 0;padding-bottom:7px;border-bottom:1px solid var(--line2);font-size:15px;font-weight:600}
+.jump button.land{border-color:var(--blue);color:var(--ink);font-weight:600}
+.shelf .slot{content-visibility:auto;contain-intrinsic-size:104px 128px}
+.family h3{font-size:12.5px;font-weight:600;margin-bottom:7px}
+.family h3 span{color:var(--ink3);font-weight:400;margin-left:8px}
+.shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.kcard{height:128px;border-radius:14px;background:var(--surface);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;transition:border-color .15s,transform .15s}
+.kcard:hover{transform:translateY(-3px);border-color:var(--line2)}
+.kcard[aria-pressed=true]{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+.kcard svg{width:86px;height:112px;overflow:visible}
+.app .item .ico{width:20px;height:20px}
+
+/* flight: the kite sways about its bridle and the tail follows */
+.fly{animation:sway 3.4s ease-in-out infinite alternate;transform-box:view-box;transform-origin:9px 7px}
+.rope{animation:swing 1.9s ease-in-out infinite alternate;transform-box:view-box}
+.strands>*{animation:flap 1.5s ease-in-out infinite alternate;transform-box:view-box;transform-origin:inherit}
+.strands>*:nth-child(2n){animation-delay:-.55s;animation-duration:1.8s}
+.strands>*:nth-child(3n){animation-delay:-1.05s;animation-duration:1.3s}
+@keyframes sway{from{transform:translate(-.35px,.45px) rotate(-5deg)}to{transform:translate(.35px,-.55px) rotate(5deg)}}
+@keyframes swing{from{transform:rotate(-8deg) skewX(9deg)}to{transform:rotate(8deg) skewX(-9deg)}}
+@keyframes flap{from{transform:rotate(-7deg) skewX(13deg) scaleY(.96)}to{transform:rotate(7deg) skewX(-13deg) scaleY(1.03)}}
+.kcard:hover{--pace:.45}
+/* on the dock only the one that needs you moves */
+.ico.tailed{width:18px;height:23px;overflow:visible}
+.app .item .ico.tailed{width:28px;height:36px;margin:0 -4px}
+@keyframes call{0%,60%,100%{transform:rotate(0)}68%{transform:rotate(-13deg)}78%{transform:rotate(11deg)}88%{transform:rotate(-6deg)}}
+body.still .fly,body.still .rope,body.still .strands>*,body.still .item.need .ico{animation:none}
+/* choices of flight; --pace stretches every duration */
+.fly{animation-duration:calc(3.4s*var(--pace,1))}
+@keyframes fly-float{from{transform:translateY(.9px)}to{transform:translateY(-1.1px)}}
+body[data-fly=float] .fly{animation-name:fly-float;animation-duration:calc(3.0s*var(--pace,1));animation-timing-function:ease-in-out;animation-direction:alternate}
+@keyframes fly-pendulum{from{transform:rotate(-13deg)}to{transform:rotate(13deg)}}
+body[data-fly=pendulum] .fly{animation-name:fly-pendulum;animation-duration:calc(2.2s*var(--pace,1));animation-timing-function:ease-in-out;animation-direction:alternate}
+@keyframes fly-eight{0%,100%{transform:translate(0,0) rotate(0)}12.5%{transform:translate(1.1px,-.8px) rotate(7deg)}25%{transform:translate(1.6px,0) rotate(3deg)}37.5%{transform:translate(1.1px,.8px) rotate(-5deg)}50%{transform:translate(0,0) rotate(0)}62.5%{transform:translate(-1.1px,-.8px) rotate(-7deg)}75%{transform:translate(-1.6px,0) rotate(-3deg)}87.5%{transform:translate(-1.1px,.8px) rotate(5deg)}}
+body[data-fly=eight] .fly{animation-name:fly-eight;animation-duration:calc(5.2s*var(--pace,1));animation-timing-function:linear;animation-direction:normal}
+@keyframes fly-circle{0%,100%{transform:translate(0,-1.2px)}25%{transform:translate(1.2px,0) rotate(5deg)}50%{transform:translate(0,1.2px)}75%{transform:translate(-1.2px,0) rotate(-5deg)}}
+body[data-fly=circle] .fly{animation-name:fly-circle;animation-duration:calc(4.0s*var(--pace,1));animation-timing-function:linear;animation-direction:normal}
+@keyframes fly-gust{0%,52%,100%{transform:rotate(0)}60%{transform:translate(1.4px,-1.1px) rotate(14deg)}70%{transform:translate(-.8px,.2px) rotate(-8deg)}80%{transform:translate(.5px,-.3px) rotate(5deg)}90%{transform:rotate(-2deg)}}
+body[data-fly=gust] .fly{animation-name:fly-gust;animation-duration:calc(4.4s*var(--pace,1));animation-timing-function:ease-out;animation-direction:normal}
+@keyframes fly-dive{0%,100%{transform:translate(0,-1px) rotate(0)}30%{transform:translate(1px,1.6px) rotate(24deg)}48%{transform:translate(0,1.9px) rotate(0)}66%{transform:translate(-.9px,.2px) rotate(-14deg)}}
+body[data-fly=dive] .fly{animation-name:fly-dive;animation-duration:calc(4.6s*var(--pace,1));animation-timing-function:ease-in-out;animation-direction:normal}
+@keyframes fly-flutter{from{transform:rotate(-3deg) scaleX(.96)}to{transform:rotate(3deg) scaleX(1.03)}}
+body[data-fly=flutter] .fly{animation-name:fly-flutter;animation-duration:calc(0.5s*var(--pace,1));animation-timing-function:ease-in-out;animation-direction:alternate}
+@keyframes fly-bank{from{transform:rotate(-9deg) skewY(6deg) scaleX(.88)}to{transform:rotate(9deg) skewY(-6deg) scaleX(1.02)}}
+body[data-fly=bank] .fly{animation-name:fly-bank;animation-duration:calc(3.8s*var(--pace,1));animation-timing-function:ease-in-out;animation-direction:alternate}
+@keyframes fly-breathe{from{transform:scale(.93)}to{transform:scale(1.05)}}
+body[data-fly=breathe] .fly{animation-name:fly-breathe;animation-duration:calc(3.6s*var(--pace,1));animation-timing-function:ease-in-out;animation-direction:alternate}
+@keyframes fly-bounce{from{transform:translateY(1.2px) scale(1.03,.96)}to{transform:translateY(-1.8px) scale(.98,1.03)}}
+body[data-fly=bounce] .fly{animation-name:fly-bounce;animation-duration:calc(1.6s*var(--pace,1));animation-timing-function:cubic-bezier(.3,.7,.4,1);animation-direction:alternate}
+@keyframes fly-drift{from{transform:translate(-1.8px,.8px) rotate(-6deg)}to{transform:translate(1.8px,-.8px) rotate(4deg)}}
+body[data-fly=drift] .fly{animation-name:fly-drift;animation-duration:calc(7.0s*var(--pace,1));animation-timing-function:ease-in-out;animation-direction:alternate}
+@keyframes fly-loop{0%,62%,100%{transform:rotate(0)}85%{transform:rotate(360deg)}85.01%{transform:rotate(0)}}
+body[data-fly=loop] .fly{animation-name:fly-loop;animation-duration:calc(6.0s*var(--pace,1));animation-timing-function:ease-in-out;animation-direction:normal}
+@keyframes fly-jitter{0%,100%{transform:translate(0,0) rotate(-2deg)}20%{transform:translate(.7px,-.5px) rotate(5deg)}40%{transform:translate(-.5px,.4px) rotate(-6deg)}60%{transform:translate(.4px,.5px) rotate(3deg)}80%{transform:translate(-.6px,-.4px) rotate(-3deg)}}
+body[data-fly=jitter] .fly{animation-name:fly-jitter;animation-duration:calc(0.9s*var(--pace,1));animation-timing-function:linear;animation-direction:normal}
+body[data-fly=still] .fly{animation:none}
+body[data-fly=sway] .fly,body:not([data-fly]) .fly{animation-duration:calc(3.4s*var(--pace,1))}
+.rope{animation-duration:calc(1.9s*var(--pace,1))}
+.strands>*{animation-duration:calc(1.5s*var(--pace,1))}
+.strands>*:nth-child(2n){animation-duration:calc(1.8s*var(--pace,1))}
+.strands>*:nth-child(3n){animation-duration:calc(1.3s*var(--pace,1))}
+@keyframes loose-wave{from{transform:skewX(20deg)}to{transform:skewX(-20deg)}}
+@keyframes rope-wave{from{transform:skewX(16deg)}to{transform:skewX(-16deg)}}
+body[data-wag=wave] .strands>*{animation-name:loose-wave;animation-duration:calc(2.6s*var(--pace,1))}
+body[data-wag=wave] .rope{animation-name:rope-wave;animation-duration:calc(2.6s*var(--pace,1))}
+@keyframes loose-whip{0%,100%{transform:rotate(-5deg) skewX(6deg)}45%{transform:rotate(18deg) skewX(-22deg)}70%{transform:rotate(-12deg) skewX(14deg)}}
+@keyframes rope-whip{0%,100%{transform:rotate(-4deg)}45%{transform:rotate(16deg) skewX(-14deg)}70%{transform:rotate(-10deg) skewX(9deg)}}
+body[data-wag=whip] .strands>*{animation-name:loose-whip;animation-duration:calc(1.1s*var(--pace,1))}
+body[data-wag=whip] .rope{animation-name:rope-whip;animation-duration:calc(1.1s*var(--pace,1))}
+@keyframes loose-stretch{from{transform:scaleY(.82) scaleX(1.12)}to{transform:scaleY(1.14) scaleX(.9)}}
+@keyframes rope-stretch{from{transform:scaleY(.86)}to{transform:scaleY(1.12)}}
+body[data-wag=stretch] .strands>*{animation-name:loose-stretch;animation-duration:calc(1.8s*var(--pace,1))}
+body[data-wag=stretch] .rope{animation-name:rope-stretch;animation-duration:calc(1.8s*var(--pace,1))}
+@keyframes loose-whirl{from{transform:scaleX(1) rotate(-3deg)}to{transform:scaleX(-1) rotate(3deg)}}
+@keyframes rope-whirl{from{transform:scaleX(1)}to{transform:scaleX(-1)}}
+body[data-wag=whirl] .strands>*{animation-name:loose-whirl;animation-duration:calc(2.0s*var(--pace,1))}
+body[data-wag=whirl] .rope{animation-name:rope-whirl;animation-duration:calc(2.0s*var(--pace,1))}
+@keyframes loose-quiver{from{transform:skewX(7deg)}to{transform:skewX(-7deg)}}
+@keyframes rope-quiver{from{transform:rotate(-3deg)}to{transform:rotate(3deg)}}
+body[data-wag=quiver] .strands>*{animation-name:loose-quiver;animation-duration:calc(0.35s*var(--pace,1))}
+body[data-wag=quiver] .rope{animation-name:rope-quiver;animation-duration:calc(0.35s*var(--pace,1))}
+@keyframes loose-trail{from{transform:rotate(26deg) skewX(-8deg)}to{transform:rotate(40deg) skewX(-20deg)}}
+@keyframes rope-trail{from{transform:rotate(24deg)}to{transform:rotate(38deg) skewX(-8deg)}}
+body[data-wag=trail] .strands>*{animation-name:loose-trail;animation-duration:calc(1.4s*var(--pace,1))}
+body[data-wag=trail] .rope{animation-name:rope-trail;animation-duration:calc(1.4s*var(--pace,1))}
+body[data-wag=still] .rope,body[data-wag=still] .strands>*{animation:none}
+.opt.moveopt{height:30px}
+.well{display:flex;align-items:center;gap:6px;height:34px;padding:0 9px 0 5px;border-radius:9px;border:1px solid var(--line);font-size:11.5px;color:var(--ink2);cursor:pointer}
+.well input{width:24px;height:24px;border:0;padding:0;background:none;cursor:pointer}
+body.still .fly,body.still .rope,body.still .strands>*,body.still .item.need .ico{animation:none}
+.parade{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.parade .kcard{height:146px;flex-direction:column;gap:4px;width:100%}
+.parade small{font-size:10.5px;color:var(--ink3)}
+.opt.tailopt{padding:0;width:34px;height:42px}
+.opt.tailopt svg{width:26px;height:36px}
+
+.menu{position:fixed;display:none;width:250px;padding:5px;border-radius:12px;background:var(--raised);border:1px solid var(--line2);box-shadow:var(--shadow);z-index:8}
+.menu button{display:block;width:100%;text-align:left;padding:8px 10px;border-radius:8px;font-weight:600;font-size:12.5px}
+.menu button:hover{background:var(--track)}
+.menu small{display:block;font-weight:400;color:var(--ink3);font-size:11.5px}
+.menu .danger{color:var(--red)}
+</style>
+</head>
+<body>
+<div class="tools">
+  <button id="theme" aria-pressed="false">Light theme</button>
+  <button id="asking" aria-pressed="true">A request is waiting</button>
+  <button id="expand" aria-pressed="false">Timeline open</button>
+  <button id="narrow" aria-pressed="false">Narrow window</button>
+  <button id="asKite" aria-pressed="false">State as kite</button>
+  <button id="own" aria-pressed="false">A kite per workspace</button>
+</div>
+
+<div class="app" id="app">
+  <div class="term"><b>&gt;</b> add exponential backoff to the retry helper<br><br><b>&#9679;</b> Reading the retry helper and its callers<br><b>&#9679;</b> Editing</div>
+  <section class="sheet" id="sheet" aria-label="Timeline">
+    <header><h2>Last 27 minutes</h2><div class="counts" id="counts"></div><div class="legend"><span><i class="you" style="width:8px;height:8px"></i>You</span><span><i class="read"></i>Read</span><span><i class="edit"></i>Edit</span><span><i class="command"></i>Command</span><span><i class="asked"></i>Asked</span></div></header>
+    <div class="body" id="rows"></div>
+  </section>
+  <div class="ask" id="ask" role="dialog" aria-label="Permission request">
+    <header><svg class="ico" id="askico" style="width:31px;height:40px;overflow:visible"></svg><div><h3>Run a command?</h3><small>feature/INV-2051-dunning-email-schedule</small></div><span class="time" id="left">1:24</span></header>
+    <div class="cmd">git push --force-with-lease origin feature/INV-2051-dunning-email-schedule</div>
+    <div class="timer"><i></i></div>
+    <div class="row"><button class="btn primary">Allow once<kbd>Alt Y</kbd></button><button class="btn">Deny<kbd>Alt N</kbd></button><button class="btn ghost">Deny with note</button></div>
+  </div>
+  <div class="dockwrap">
+    <nav class="dock" aria-label="Workspaces">
+      <button class="edge brand" title="Ourkite"><svg class="ico" id="brand" style="width:34px;height:44px;overflow:visible"></svg></button>
+      <span class="sep"></span>
+      <div class="lane" id="lane">
+        <div class="scroll" id="scroll"></div>
+        <button class="arrow left" aria-label="Scroll left"></button>
+        <button class="arrow right" aria-label="Scroll right"></button>
+      </div>
+      <span class="sep"></span>
+      <button class="edge open" id="open"></button>
+    </nav>
+  </div>
+</div>
+<section class="gallery">
+  <h2>Kite workshop</h2>
+  <p>Click any kite to fly it, or build one from shape, pattern, colours and tail. Everything is flat vector paths. In the app, colour appears on the workspace that needs you; the others stay quiet.</p>
+  <div class="bench"><div class="stand" id="stand"></div><div class="picks" id="picks"></div></div>
+  <div class="shelfbar"><button id="random">Surprise me</button><button id="mine">Show my favourites</button><button id="motion">Pause motion</button><button id="hues">Colour parade</button><button id="mixall">Surprise colours</button><span id="total"></span></div>
+  <div class="shelfbar jump" id="jump"></div>
+  <div id="favourites"></div>
+  <div id="colours"></div>
+  <div id="parade"></div>
+  <div id="kites"></div>
+</section>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="clips"></defs></svg>
+<div class="hint" id="hint"></div>
+<div class="peek" id="peek"></div>
+<div class="menu" id="menu" role="menu">
+  <button role="menuitem">Hide from dock<small>Keeps the folder and branch. Find it again with Ctrl+Shift+K.</small></button>
+  <button role="menuitem" class="danger">Remove workspace&hellip;<small>Asks first and lists unsaved and unpushed work.</small></button>
+</div>
+
+<script>
+const S={need:"Needs you",working:"Working",failed:"Failed",done:"Done",quiet:"Quiet",none:"Not started"};
+const W=[
+ {b:"main",s:"quiet",t:"4m",f:16},
+ {b:"fix/ci-flaky-sync-worker",s:"done",t:"6m",f:3},
+ {b:"feature/INV-2043-bulk-export",s:"working",t:"1m",f:2,cur:true},
+ {b:"feature/INV-2051-dunning-email-schedule",s:"need",t:"1:24",f:5},
+ {b:"spike/ledger-reconciliation",s:"working",t:"4m",f:1},
+ {b:"fix/credit-note-rounding",s:"failed",t:"9m",f:2},
+ {b:"feature/portal-pdf-statements",s:"done",t:"22m",f:8},
+ {b:"refactor/tax-rules-by-region",s:"working",t:"40s",f:6},
+ {b:"docs/api-pagination-guide",s:"quiet",t:"1h",f:4},
+ {b:"chore/bump-tokio-runtime",s:"none"},
+ {b:"chore/migrate-reqwest-client",s:"none"},
+ {b:"test/payment-retry-fixtures",s:"none"},
+ {b:"perf/search-index-warmup",s:"none"}];
+const short=b=>{const n=b.split("/").pop();return n.length>22?n.slice(0,21)+"…":n};
+/* A kite is a shape, a pattern, a colourway and a tail. Shapes sit in an 18 by 18 box; c is where
+   the pattern is centred, b the bottom point the tail hangs from. */
+const SHAPES={
+ patang:{name:"Patang",note:"South Asian fighter",d:"M9 .6L17.4 9L9 17.4L.6 9Z",c:[9,9],b:[9,17.4]},
+ diamond:{name:"Diamond",note:"The classic",d:"M9 .8L16 7L9 17.4L2 7Z",c:[9,7],b:[9,17.4]},
+ delta:{name:"Delta",note:"Swept wings",d:"M9 1.5L17.5 15.5L9 12.5L.5 15.5Z",c:[9,9.5],b:[9,12.5]},
+ rokkaku:{name:"Rokkaku",note:"Japanese hexagon",d:"M9 .6L16.4 4.8V13.2L9 17.4L1.6 13.2V4.8Z",c:[9,9],b:[9,17.4]},
+ barn:{name:"Barn door",note:"Tall rectangle",d:"M3 1.2H15V16.8H3Z",c:[9,9],b:[9,16.8]},
+ crest:{name:"Crest",note:"Five sides",d:"M5 1.5H13L17 8L9 17.2L1 8Z",c:[9,8],b:[9,17.2]},
+ sled:{name:"Sled",note:"Open frame",d:"M3.5 2H14.5L17.5 8.5L12.8 16L11.2 9H6.8L5.2 16L.5 8.5Z",c:[9,6],b:[9,9]},
+ foil:{name:"Parafoil",note:"Soft arc",d:"M.6 12.5C1.2 5.6 4.8 2.5 9 2.5S16.8 5.6 17.4 12.5L13.2 10.6L9 13.4L4.8 10.6Z",c:[9,8],b:[9,13.4]},
+ fan:{name:"Fan",note:"Half circle",d:"M9 16.4L.8 8.2C2.6 3.6 5.6 1.6 9 1.6S15.4 3.6 17.2 8.2Z",c:[9,8],b:[9,16.4]},
+ drop:{name:"Drop",note:"Round top",d:"M9 17.4C5.4 13 2.2 10.2 2.2 7.2C2.2 3.4 5.2 .8 9 .8S15.8 3.4 15.8 7.2C15.8 10.2 12.6 13 9 17.4Z",c:[9,7.4],b:[9,17.4]},
+ swallow:{name:"Swallow",note:"Paper bird",d:"M9 2.4C10.8 2.4 11.4 4.2 11.2 5.8C13 3.4 16.4 3.2 17.6 5.4C17 8.6 14.4 10 11.4 9.6L14.2 16.2L9 12.4L3.8 16.2L6.6 9.6C3.6 10 1 8.6.4 5.4C1.6 3.2 5 3.4 6.8 5.8C6.6 4.2 7.2 2.4 9 2.4Z",c:[9,8],b:[9,12.4]},
+ butterfly:{name:"Butterfly",note:"Four wings",d:"M9 4C10.5 1.2 16.8.6 17.2 5.2C17.4 8 15.2 9.2 13.4 9.4C16 10.4 16.2 15.8 12.6 15.8C10.4 15.8 9.4 13.4 9 12C8.6 13.4 7.6 15.8 5.4 15.8C1.8 15.8 2 10.4 4.6 9.4C2.8 9.2.6 8 .8 5.2C1.2.6 7.5 1.2 9 4Z",c:[9,8.4],b:[9,12.6]},
+ koi:{name:"Koi",note:"Wind fish",d:"M9 .8C14 3.4 14.2 9.2 10.8 12.2L14.2 17L9 15.2L3.8 17L7.2 12.2C3.8 9.2 4 3.4 9 .8Z",c:[9,7],b:[9,15.2]},
+ star:{name:"Star",note:"Five points",d:"M9 .6L11.4 6.1L17.4 6.6L12.8 10.6L14.3 16.6L9 13.3L3.7 16.6L5.2 10.6L.6 6.6L6.6 6.1Z",c:[9,9.2],b:[9,13.3]},
+yakko:{name:"Yakko",note:"Japanese servant",d:"M7 1.2H11V4.8L17.4 4V9.8L12 9V12L15.6 16.8H10.8L9 13.4L7.2 16.8H2.4L6 12V9L.6 9.8V4L7 4.8Z",c:[9,7],b:[9,13.4]},
+ bell:{name:"Bell",note:"Edo curve",d:"M5 1.4H13C15.8 5 17 10 17.2 15.6C12 17.4 6 17.4.8 15.6C1 10 2.2 5 5 1.4Z",c:[9,9],b:[9,16.9]},
+ shield:{name:"Shield",note:"Bowed top",d:"M1.8 1.8C5.4 3.4 12.6 3.4 16.2 1.8V9C16.2 13.4 12.8 16 9 17.4C5.2 16 1.8 13.4 1.8 9Z",c:[9,8.6],b:[9,17.4]},
+ octagon:{name:"Octagon",note:"Eight sides",d:"M5.6.9H12.4L17.1 5.6V12.4L12.4 17.1H5.6L.9 12.4V5.6Z",c:[9,9],b:[9,17.1]},
+ round:{name:"Round",note:"Full moon",d:"M9 .9A8.1 8.1 0 1 1 8.99.9Z",c:[9,9],b:[9,17]},
+ triangle:{name:"Pennant",note:"One point down",d:"M.8 2.4C6 .8 12 .8 17.2 2.4L9 17.4Z",c:[9,7],b:[9,17.4]},
+ arrow:{name:"Arrow",note:"Pointed and forked",d:"M9 .6L17.4 11.2H12.8L15.6 17.2L9 13.6L2.4 17.2L5.2 11.2H.6Z",c:[9,8],b:[9,13.6]},
+ stunt:{name:"Stunt",note:"Wide wings",d:"M9 3.6C11.2 3.6 15 5.8 17.8 8.2L13.2 10.4L11.6 15.4L9 11.4L6.4 15.4L4.8 10.4L.2 8.2C3 5.8 6.8 3.6 9 3.6Z",c:[9,8.4],b:[9,11.4]},
+ heart:{name:"Heart",note:"Soft and sweet",d:"M9 17C4 13.2.8 10 .8 6.2C.8 3.4 2.8 1.4 5.2 1.4C7 1.4 8.4 2.4 9 4C9.6 2.4 11 1.4 12.8 1.4C15.2 1.4 17.2 3.4 17.2 6.2C17.2 10 14 13.2 9 17Z",c:[9,7],b:[9,17]},
+ bloom:{name:"Bloom",note:"Six petals",d:"M9 .8C11 .8 12.4 2.4 12.6 4.4C14.4 3.4 16.6 4 17.2 5.8C17.8 7.6 16.8 8.6 15.4 9C16.8 9.4 17.8 10.4 17.2 12.2C16.6 14 14.4 14.6 12.6 13.6C12.4 15.6 11 17.2 9 17.2S5.6 15.6 5.4 13.6C3.6 14.6 1.4 14 .8 12.2C.2 10.4 1.2 9.4 2.6 9C1.2 8.6.2 7.6.8 5.8C1.4 4 3.6 3.4 5.4 4.4C5.6 2.4 7 .8 9 .8Z",c:[9,9],b:[9,17.2]},
+ dragonfly:{name:"Dragonfly",note:"Two pairs of wings",d:"M8.1 1.6C8.5.6 9.5.6 9.9 1.6V4.4C12.2 2 16.6 1.4 17.6 3.4C18 5.8 14.4 7 11 7.2C14.6 7.6 16.8 9.6 16 11.2C14.4 12.8 11.4 11 10.1 9L9.7 17.2H8.3L7.9 9C6.6 11 3.6 12.8 2 11.2C1.2 9.6 3.4 7.6 7 7.2C3.6 7 0 5.8.4 3.4C1.4 1.4 5.8 2 8.1 4.4Z",c:[9,6],b:[9,17.2]}};
+
+/* Colourways: ground, first, second, thread. */
+const PALETTES={
+ ourkite:["#ffc61a","#ff5d3d","#00a65a","#0b57e3"],
+ marigold:["#ffd417","#f7941d","#f05a28","#9a3412"],
+ crimson:["#ef4135","#c01f2f","#ffd417","#7a1420"],
+ indigo:["#262262","#29abe2","#fff200","#f2b544"],
+ lagoon:["#0aa6a6","#ffd23f","#ee2a7b","#075e5e"],
+ magenta:["#fff200","#ec008c","#92216f","#7a1456"],
+ plum:["#5f4b9b","#f9a11b","#e8336d","#f6c453"],
+ forest:["#7cc242","#f4e04d","#1f7a4d","#14532d"],
+ pastel:["#ff8fa8","#ffe469","#bfe88a","#8a6d9e"],
+ sorbet:["#d9a7f0","#82dcff","#ffb3c7","#6d4f8f"],
+ ember:["#d9542f","#f7b733","#4b2e83","#f4d58d"],
+ sky:["#46b5ef","#f7a43b","#1d5fd1","#124a8a"],
+ night:["#1b1b2f","#e84a3c","#ffb000","#d7d7e0"],
+ ink:["#e9ebf1","#98a1b3","#4c556b","#262c3d"],
+coral:["#ff6f61","#ffe5d9","#1f8a8a","#7a2e28"],
+ mint:["#bff0d4","#2fb67c","#ff9f7a","#1c6b4a"],
+ berry:["#8e1b5c","#ff5c8a","#ffd9e6","#4a0e30"],
+ sunset:["#ff7b54","#ffb26b","#7b2d8b","#5a1e66"],
+ ocean:["#0f4c81","#34a0c4","#bfe9f2","#082a47"],
+ neon:["#151524","#39ffb6","#ff2e97","#e8e8f5"],
+ earth:["#c8793a","#f3dfc1","#5b7f3b","#5d371b"],
+ kimono:["#b3202a","#f4ecd8","#1f2a44","#d9a441"],
+ bubblegum:["#ff8fd0","#8fd8ff","#fff59d","#8a4f9e"],
+ gold:["#14213d","#fca311","#f4f4f4","#fcd34d"],
+ teal:["#00838f","#e91e63","#ffd54f","#004d55"],
+ grape:["#3d2c8d","#916bbf","#ffd6e8","#c996cc"],
+tangerine:["#ff8c1a","#fff3d6","#2e2a4f","#8a3d00"],
+ cobalt:["#1f4fd8","#ffffff","#ffcf33","#0d2a7a"],
+ rose:["#f25c78","#ffe1e8","#7a2745","#7a2745"],
+ olive:["#8a9a3b","#f2e8c9","#d2602b","#44501a"],
+ aqua:["#35d0c5","#0d5c75","#ffe66d","#08404f"],
+ cherry:["#d7263d","#ffffff","#1b1b2f","#6e0f1d"],
+ lilac:["#b79ced","#fdf0ff","#5a3d9a","#3d2670"],
+ lemon:["#ffe135","#2d6a4f","#ff6b35","#1b4332"],
+ slate:["#3d5a80","#e0fbfc","#ee6c4d","#1d2d44"],
+ peach:["#ffb38a","#fff1e6","#e4572e","#9a3b17"],
+ emerald:["#0f9d63","#d8f7e6","#ffd23f","#075c3a"],
+ galaxy:["#2b1055","#7597de","#ff77e9","#e9d5ff"],
+ cocoa:["#7b4b34","#f4d9c0","#e07a5f","#3e2417"],
+ snow:["#f7f9fc","#2f6df6","#ff5d5d","#33415c"]};
+
+/* Patterns paint the whole box; the shape cuts them out. */
+const R=(x,y,w,h,f)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}"/>`;
+const P=(d,f)=>`<path d="${d}" fill="${f}"/>`;
+const C=(x,y,r,f)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}"/>`;
+const G=(a)=>R(0,0,18,18,a);
+const PATTERNS={
+ solid:{name:"Plain",draw:(k,[a])=>G(a)},
+ quarters:{name:"Quarters",draw:(k,[a,b,c,t])=>{const[x,y]=k.c;return R(x,0,18-x,y,a)+R(x,y,18-x,18-y,b)+R(0,y,x,18-y,c)+R(0,0,x,y,t)}},
+ halves:{name:"Halves",draw:(k,[a,b])=>G(a)+R(k.c[0],0,10,18,b)},
+ sash:{name:"Sash",draw:(k,[a,b,c])=>G(a)+P("M-2 13L13 -2H19L-2 19Z",b)+P("M4 20L20 4V9L9 20Z",c)},
+ stripes:{name:"Stripes",draw:(k,[a,b,c])=>G(a)+[0,1,2].map(i=>P(`M-2 ${3+i*6}L${3+i*6} -2H${6+i*6}L-2 ${6+i*6}Z`,i===1?c:b)).join("")+P("M8 20L20 8V11L11 20Z",b)},
+ pillars:{name:"Pillars",draw:(k,[a,b,c])=>G(a)+R(5.2,0,2.6,18,b)+R(10.2,0,2.6,18,b)+R(8.6,0,.8,18,c)},
+ chevrons:{name:"Chevrons",draw:(k,[a,b,c])=>G(a)+[0,1,2].map(i=>P(`M0 ${2+i*5}L9 ${8+i*5}L18 ${2+i*5}V${4.6+i*5}L9 ${10.6+i*5}L0 ${4.6+i*5}Z`,i%2?c:b)).join("")},
+ nest:{name:"Nested",draw:(k,[a,b,c])=>{const[x,y]=k.c,in_=(s,f)=>`<path d="${k.d}" fill="${f}" transform="translate(${x} ${y}) scale(${s}) translate(${-x} ${-y})"/>`;return G(a)+in_(.64,b)+in_(.32,c)}},
+ sun:{name:"Sun",draw:(k,[a,b,c])=>G(a)+C(k.c[0],k.c[1]-.6,3.6,b)+C(k.c[0],k.b[1],3,c)},
+ target:{name:"Target",draw:(k,[a,b,c])=>G(a)+C(k.c[0],k.c[1],4.8,b)+C(k.c[0],k.c[1],2.7,c)+C(k.c[0],k.c[1],1,a)},
+ moon:{name:"Crescent",draw:(k,[a,b])=>G(a)+C(k.c[0],k.c[1]+.4,4.2,b)+C(k.c[0],k.c[1]-1,3.2,a)},
+ cross:{name:"Wings",draw:(k,[a,b])=>{const[x,y]=k.c;return G(a)+P(`M${x} ${y}L-3 ${y-9}V${y+9}Z`,b)+P(`M${x} ${y}L21 ${y-9}V${y+9}Z`,b)}},
+ rays:{name:"Rays",draw:(k,[a,b,c])=>{const[x,y]=k.b;return G(a)+P(`M${x} ${y}L-2 4V-2H3Z`,b)+P(`M${x} ${y}L7 -3H11Z`,c)+P(`M${x} ${y}L15 -2H20V4Z`,b)}},
+ horns:{name:"Horns",draw:(k,[a,b])=>{const[x,y]=k.b;return G(a)+P(`M${x} ${y}C${x-.4} 9 6 4 1 2L6 .5C9.2 4 9.6 9 ${x} ${y}Z`,b)+P(`M${x} ${y}C${x+.4} 9 12 4 17 2L12 .5C8.8 4 8.4 9 ${x} ${y}Z`,b)}},
+ cap:{name:"Cap",draw:(k,[a,b,c])=>G(a)+P("M-1 -1H19V5.6C13 9 5 9-1 5.6Z",b)+P("M-1 5.6C5 9 13 9 19 5.6V7.4C13 10.8 5 10.8-1 7.4Z",c)},
+ dots:{name:"Dots",draw:(k,[a,b])=>G(a)+[[6,4],[12,4],[3.4,8],[9,8],[14.6,8],[6,12],[12,12],[9,15.4]].map(([x,y])=>C(x,y,1.25,b)).join("")},
+ beads:{name:"Beads",draw:(k,[a,b])=>G(a)+[3.6,7.2,10.8,14.2].map((y,i)=>{const r=1.9-i*.28;return P(`M9 ${y-r}L${9+r} ${y}L9 ${y+r}L${9-r} ${y}Z`,b)}).join("")},
+xsplit:{name:"Four triangles",draw:(k,[a,b,c,t])=>{const[x,y]=k.c;return G(a)+P(`M${x} ${y}L${x+20} ${y-20}V${y+20}Z`,b)+P(`M${x} ${y}L${x+20} ${y+20}H${x-20}Z`,c)+P(`M${x} ${y}L${x-20} ${y+20}V${y-20}Z`,t)}},
+ pinwheel:{name:"Pinwheel",draw:(k,[a,b])=>{const[x,y]=k.c;return G(a)+[0,1,2,3,4,5].map(i=>{const p=n=>`${(x+20*Math.cos(n*Math.PI/6)).toFixed(2)} ${(y+20*Math.sin(n*Math.PI/6)).toFixed(2)}`;return P(`M${x} ${y}L${p(i*2)}L${p(i*2+1)}Z`,b)}).join("")}},
+ rainbow:{name:"Rainbow",draw:(k,[a,b,c,t])=>[a,b,c,t,a,b].map((f,i)=>R(0,i*3,18,3.05,f)).join("")},
+ bow:{name:"Arches",draw:(k,[a,b,c])=>G(a)+[13,10,7,4].map((r,i)=>C(9,k.b[1]+1,r+1,i%2?c:b)).join("")+C(9,k.b[1]+1,2,a)},
+ checker:{name:"Checks",draw:(k,[a,b])=>G(a)+[0,1,2,3,4].flatMap(i=>[0,1,2,3,4].map(j=>(i+j)%2?R(k.c[0]-9+i*3.6,k.c[1]-9+j*3.6,3.6,3.6,b):"")).join("")},
+ zigzag:{name:"Zigzag",draw:(k,[a,b,c])=>G(a)+[4,8.6,13.2].map((y,i)=>`<path d="M-1 ${y}l2.5-2 2.5 2 2.5-2 2.5 2 2.5-2 2.5 2 2.5-2 2.5 2" fill="none" stroke="${i%2?c:b}" stroke-width="1.7" stroke-linejoin="round"/>`).join("")},
+ waves:{name:"Waves",draw:(k,[a,b,c])=>G(a)+[6,10,14].map((y,i)=>P(`M-1 ${y}q2.5-2.4 5 0t5 0t5 0t5 0V19H-1Z`,[b,c,b][i])).join("")},
+ scales:{name:"Scales",draw:(k,[a,b])=>G(a)+[0,1,2,3,4].flatMap(r=>[0,1,2,3,4,5].map(i=>`<path d="M${i*3.6-(r%2)*1.8-.2} ${3.6+r*3.1}a1.8 1.8 0 0 0 3.6 0" fill="none" stroke="${b}" stroke-width=".65"/>`)).join("")},
+ eye:{name:"Eye",draw:(k,[a,b,c,t])=>{const[x,y]=k.c;return G(a)+P(`M${x-6} ${y}Q${x} ${y-5.6} ${x+6} ${y}Q${x} ${y+5.6} ${x-6} ${y}Z`,b)+C(x,y,2.4,c)+C(x,y,1,t)}},
+ flower:{name:"Flower",draw:(k,[a,b,c])=>{const[x,y]=k.c;return G(a)+[0,1,2,3,4,5].map(i=>C((x+2.8*Math.cos(i*Math.PI/3)).toFixed(2),(y+2.8*Math.sin(i*Math.PI/3)).toFixed(2),1.9,b)).join("")+C(x,y,1.9,c)}},
+ face:{name:"Smile",draw:(k,[a,b,c,t])=>{const[x,y]=k.c,line=d=>`<path d="${d}" fill="none" stroke="${t}" stroke-width=".75" stroke-linecap="round"/>`;return G(a)+C(x-3.8,y+1.2,1.4,b)+C(x+3.8,y+1.2,1.4,b)+line(`M${x-3.6} ${y-1}q1.1-1.4 2.2 0`)+line(`M${x+1.4} ${y-1}q1.1-1.4 2.2 0`)+line(`M${x-1.4} ${y+1.4}q1.4 1.6 2.8 0`)}},
+ hearts:{name:"Hearts",draw:(k,[a,b])=>G(a)+[[5.4,4],[12.6,4],[9,7.6],[4,10.4],[14,10.4],[9,13.4]].map(([x,y])=>P(`M${x} ${y+1.5}C${x-2.4} ${y-.2} ${x-1.2} ${y-2} ${x} ${y-.6}C${x+1.2} ${y-2} ${x+2.4} ${y-.2} ${x} ${y+1.5}Z`,b)).join("")},
+ stars:{name:"Stars",draw:(k,[a,b])=>G(a)+[[6,4.4],[12.4,6],[5,9.6],[11,11.4],[9,15]].map(([x,y])=>P(`M${x} ${y-1.7}l.5 1.2 1.3.1-1 .9.3 1.3-1.1-.7-1.1.7.3-1.3-1-.9 1.3-.1z`,b)).join("")},
+ confetti:{name:"Confetti",draw:(k,[a,b,c,t])=>G(a)+[[4,3,b],[10,2.6,c],[14,5.4,t],[6.6,6.4,c],[11.4,8,b],[3.4,9.6,t],[8,10.6,b],[13.6,11,c],[6,13.4,c],[10.4,14,t]].map(([x,y,f],i)=>`<rect x="${x}" y="${y}" width="2.1" height="1" rx=".4" fill="${f}" transform="rotate(${i*53%180} ${x+1} ${y+.5})"/>`).join("")},
+ cube:{name:"Cube",draw:(k,[a,b,c])=>{const[x,y]=k.c;return G(a)+P(`M${x} ${y}L${x-20} ${y-9}V${y+20}H${x}Z`,b)+P(`M${x} ${y}L${x+20} ${y-9}V${y+20}H${x}Z`,c)}},
+ frame:{name:"Border",draw:(k,[a,b,c])=>{const[x,y]=k.c;return G(a)+`<path d="${k.d}" fill="none" stroke="${b}" stroke-width="3.6"/>`+P(`M${x} ${y-2.8}L${x+2.8} ${y}L${x} ${y+2.8}L${x-2.8} ${y}Z`,c)}},
+ tips:{name:"Tips",draw:(k,[a,b,c])=>G(a)+P("M-1 -1H19V3L9 7.4L-1 3Z",b)+P("M-1 19H19V15L9 10.6L-1 15Z",c)},
+ lattice:{name:"Lattice",draw:(k,[a,b])=>G(a)+[-12,-6,0,6,12].map(o=>`<path d="M${o} -1l20 20M${o+18} -1l-20 20" stroke="${b}" stroke-width=".7" fill="none"/>`).join("")},
+ comet:{name:"Comet",draw:(k,[a,b,c])=>{const[x,y]=k.c;return G(a)+P(`M-1 18L${x} ${y-3}L${x+3} ${y}Z`,b)+C(x+1,y-1,3.2,c)}},
+ ladder:{name:"Bands",draw:(k,[a,b,c])=>G(a)+R(0,4,18,2.2,b)+R(0,7.2,18,1,c)+R(0,11,18,2.2,b)+R(0,14.2,18,1,c)},
+own:{name:"Own art",draw:(k,p)=>k.art?k.art(p):G(p[0])},
+ split:{name:"Diagonal",draw:(k,[a,b])=>G(a)+P("M-1 19L19 -1V19Z",b)},
+ bands3:{name:"Three bands",draw:(k,[a,b,c])=>G(a)+R(0,6,18,5,b)+R(0,11,18,8,c)},
+ corner:{name:"Crown",draw:(k,[a,b,c])=>{const[x,y]=k.c;return G(a)+P(`M-1 -1H19V${y}L${x} ${y-4.6}L-1 ${y}Z`,b)+C(x,y+1,1.7,c)}},
+ gems:{name:"Gem grid",draw:(k,[a,b,c])=>G(a)+[0,1,2,3].flatMap(r=>[0,1,2,3,4].map(i=>{const x=i*4.4-(r%2)*2.2+.2,y=3+r*4.2;return P(`M${x} ${y-1.6}L${x+1.4} ${y}L${x} ${y+1.6}L${x-1.4} ${y}Z`,(i+r)%2?b:c)})).join("")},
+ twinsun:{name:"Two suns",draw:(k,[a,b,c])=>{const[x,y]=k.c;return G(a)+C(x-3.6,y,2.7,b)+C(x+3.6,y,2.7,c)}},
+ moonstar:{name:"Moon and star",draw:(k,[a,b,c])=>{const[x,y]=k.c;return G(a)+C(x-1,y,4,b)+C(x+.8,y-1,3.2,a)+P(`M${x+3} ${y-1.6}l.6 1.4 1.5.1-1.2 1 .4 1.5-1.3-.8-1.3.8.4-1.5-1.2-1 1.5-.1z`,c)}},
+ swirl:{name:"Swirl",draw:(k,[a,b])=>{const[x,y]=k.c;let d=`M${x} ${y}`;for(let i=1;i<=40;i++){const t=i*.5,r=.28*t;d+=`L${(x+r*Math.cos(t)).toFixed(2)} ${(y+r*Math.sin(t)).toFixed(2)}`}return G(a)+`<path d="${d}" fill="none" stroke="${b}" stroke-width="1.15" stroke-linecap="round"/>`}},
+ spine:{name:"Feather",draw:(k,[a,b,c])=>G(a)+[2.6,5.6,8.6,11.6,14.6].map((y,i)=>P(`M9 ${y}Q5 ${y} 1 ${y-3}Q4 ${y+2.6} 9 ${y+2.2}Q14 ${y+2.6} 17 ${y-3}Q13 ${y} 9 ${y}Z`,i%2?c:b)).join("")}};
+
+/* Tails hang from the bottom point, outside the sail. */
+const TAILS={
+ none:{name:"No tail",draw:()=>""},
+ tuft:{name:"Tuft",draw:([x,y],[,b])=>P(`M${x} ${y-.6}L${x+2.4} ${y+2.8}H${x-2.4}Z`,b)},
+ ribbons:{name:"Ribbons",draw:([x,y],[,b,c])=>[[b,-1],[c,1]].map(([f,s])=>`<path d="M${x} ${y}C${x+s*3.4} ${y+2} ${x-s*.6} ${y+4.4} ${x+s*3} ${y+7.4}" fill="none" stroke="${f}" stroke-width="1.1" stroke-linecap="round"/>`).join("")},
+ bows:{name:"Bows",draw:([x,y],[,b,c,t])=>`<path d="M${x} ${y}c3 1.6 -3 3.4 0 5s-2.4 2.6 -.4 3.8" fill="none" stroke="${t}" stroke-width=".45"/>`+[[1.4,1.9,b],[-1.1,4.6,c],[-.8,7.8,b]].map(([dx,dy,f])=>P(`M${x+dx} ${y+dy}l-1.7-1v2zM${x+dx} ${y+dy}l1.7-1v2z`,f)).join("")},
+ streamers:{name:"Streamers",draw:([x,y],[a,b,c])=>[[a,-2.6],[b,0],[c,2.6]].map(([f,dx])=>`<path d="M${x+dx*.3} ${y-.3}q${dx+1.2} 2.6 ${dx*.6} 4.6t${dx*.5} 3.6" fill="none" stroke="${f}" stroke-width=".9" stroke-linecap="round"/>`).join("")},
+fringe:{name:"Fringe",draw:([x,y],[a,b,c])=>[-3.6,-2.2,-.8,.8,2.2,3.6].map((dx,i)=>`<path d="M${x+dx*.35} ${y-.4}q${dx*.5} 1.6 ${dx*.55} 3.6t${(i%2?.7:-.7)} 2" fill="none" stroke="${[a,b,c][i%3]}" stroke-width=".55" stroke-linecap="round"/>`).join("")},
+ twin:{name:"Twin bows",draw:([x,y],[a,b,c])=>[-1,1].map(s=>`<path d="M${x} ${y}q${s*3.6} 3 ${s*1.8} 5.4t${s*1.6} 4.4" fill="none" stroke="${s<0?b:c}" stroke-width=".55"/>`+C(x+s*2.5,y+3,0.75,s<0?c:b)+C(x+s*2,y+6.6,0.75,s<0?b:c)).join("")},
+ flags:{name:"Flags",draw:([x,y],[a,b,c,t])=>`<path d="M${x} ${y}q4 3 0 5t0 5" fill="none" stroke="${t}" stroke-width=".35"/>`+[[1.3,1.4,a],[1.9,2.9,b],[0,5,c],[-1.7,7,a],[-.9,8.6,b]].map(([dx,dy,f])=>P(`M${x+dx} ${y+dy}l2.1.7-2.1.9z`,f)).join("")},
+ chain:{name:"Little kites",draw:([x,y],[a,b,c,t])=>`<path d="M${x} ${y}V${y+10}" stroke="${t}" stroke-width=".3"/>`+[[2,a],[5.2,b],[8.4,c]].map(([dy,f])=>P(`M${x} ${y+dy-1.5}l1.5 1.3-1.5 1.7-1.5-1.7z`,f)).join("")},
+ octopus:{name:"Tentacles",draw:([x,y],[a,b,c,t])=>[[-3,a],[-1,b],[1,c],[3,t]].map(([dx,f],i)=>`<path d="M${x+dx*.5} ${y-.6}c${dx*1.2} 2 ${-dx*.2} 4 ${dx*.8} 6s${dx*.1} 2.6 ${dx*.6} 3.4" fill="none" stroke="${f}" stroke-width="${1.2-i*.05}" stroke-linecap="round"/>`).join("")}};
+
+/* Character kites: their own silhouette and drawing, painted from the colourway they are given. */
+const E=(x,y,rx,ry,f,extra="")=>`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${f}" ${extra}/>`;
+const L=(d,c,w=.55)=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const eyes=(y,gap,r=1.7)=>[-1,1].map(s=>C(9+s*gap,y,r,"#fff")+C(9+s*gap,y+.2,r*.58,"#161a28")+C(9+s*gap+.35,y-.3,r*.2,"#fff")).join("");
+const shut=(y,gap,c)=>[-1,1].map(s=>L(`M${9+s*gap-1.2} ${y}q1.2-1.5 2.4 0`,c,.7)).join("");
+const BEASTS={
+ owl:{name:"Owl",tail:"tuft",d:"M2.6 1.6L6.4 4C8 3.4 10 3.4 11.6 4L15.4 1.6C16.6 4.6 17 8 16.6 11C15.8 15 12.6 17.4 9 17.4S2.2 15 1.4 11C1 8 1.4 4.6 2.6 1.6Z",
+  art:([a,b,c,t])=>G(a)+E(9,13,4.8,5,b)+eyes(7.4,3.1,2.7)+P("M9 8.6L10.4 10.4L9 12.4L7.6 10.4Z",c)+L("M6.4 13.6q1 1 2 0q1 1 2 0q1 1 2 0M7.4 15.4q.8.8 1.6 0q.8.8 1.6 0",t,.5)},
+ cat:{name:"Cat",tail:"ribbons",d:"M2 1.4L6.4 4.2C8 3.6 10 3.6 11.6 4.2L16 1.4L16.9 10C16.9 14.2 13.4 17.2 9 17.2S1.1 14.2 1.1 10Z",
+  art:([a,b,c,t])=>G(a)+P("M2.8 3.2L5.6 5L3 7Z",c)+P("M15.2 3.2L12.4 5L15 7Z",c)+E(9,13,4.2,3,b)+eyes(8.6,3.2)+P("M8 11.2H10L9 12.4Z",c)+L("M9 12.4q-.8 1.4-2 .6M9 12.4q.8 1.4 2 .6M1.6 11l3.4.6M1.8 13.6l3.4-.8M16.4 11l-3.4.6M16.2 13.6l-3.4-.8",t,.45)},
+ fox:{name:"Fox",tail:"tuft",d:"M1 1.2L6 4.6H12L17 1.2L16.2 10L9 17.4L1.8 10Z",
+  art:([a,b,c,t])=>G(a)+P("M1.8 10Q6 9 9 13Q12 9 16.2 10L9 17.4Z",b)+P("M2.4 3L5.4 5.2L2.8 6.6Z",t)+P("M15.6 3L12.6 5.2L15.2 6.6Z",t)+eyes(8.8,3.1,1.4)+C(9,15.6,1.2,t)},
+ panda:{name:"Panda",tail:"twin",d:"M4.2 1.4C5.6 1.4 6.6 2.2 7 3.4C8.2 3 9.8 3 11 3.4C11.4 2.2 12.4 1.4 13.8 1.4C15.6 1.4 16.8 2.9 16.6 4.7C16.5 5.4 16.2 5.9 15.8 6.2C16.6 7.4 17 8.8 17 10.4C17 14.2 13.4 17.2 9 17.2S1 14.2 1 10.4C1 8.8 1.4 7.4 2.2 6.2C1.8 5.9 1.5 5.4 1.4 4.7C1.2 2.9 2.4 1.4 4.2 1.4Z",
+  art:([a,b,c,t])=>G("#f7f5f0")+C(4,3.8,2.6,t)+C(14,3.8,2.6,t)+E(5.8,9.4,2.3,2.8,t,'transform="rotate(35 5.8 9.4)"')+E(12.2,9.4,2.3,2.8,t,'transform="rotate(-35 12.2 9.4)"')+eyes(9.4,3,1.3)+E(9,12.6,1.4,1,t)+L("M9 13.4q-.8 1.4-2 .6M9 13.4q.8 1.4 2 .6",t,.45)+C(3.8,12.8,1.2,c)+C(14.2,12.8,1.2,c)},
+ frog:{name:"Frog",tail:"streamers",d:"M5 2.2C6.6 2.2 7.8 3.2 8 4.8H10C10.2 3.2 11.4 2.2 13 2.2C14.8 2.2 16 3.8 15.8 5.6C17 6.8 17.4 8.6 17.4 10.4C17.4 14.4 13.8 17.2 9 17.2S.6 14.4.6 10.4C.6 8.6 1 6.8 2.2 5.6C2 3.8 3.2 2.2 5 2.2Z",
+  art:([a,b,c,t])=>G(a)+E(9,14.4,6,3.6,b)+eyes(5,4,1.9)+L("M4.6 10.4Q9 14 13.4 10.4",t,.7)+C(3.4,10.2,1.2,c)+C(14.6,10.2,1.2,c)},
+ koicarp:{name:"Carp",tail:"fringe",d:"M9 .8C14 3.4 14.2 9.2 10.8 12.2L14.4 17.2L9 15.2L3.6 17.2L7.2 12.2C3.8 9.2 4 3.4 9 .8Z",
+  art:([a,b,c,t])=>G(a)+[0,1,2].flatMap(r=>[0,1,2,3].map(i=>L(`M${4+i*2.8-(r%2)*1.4} ${6.4+r*2.3}a1.4 1.4 0 0 0 2.8 0`,b,.7))).join("")+P("M3.6 17.2L9 12L14.4 17.2L9 15.2Z",c)+eyes(4.6,2.1,1.35)+L("M7.8 2.4q1.2.8 2.4 0",t,.5)},
+ octo:{name:"Octopus",tail:"octopus",d:"M9 .8C14 .8 16.9 4.4 16.9 8.6C16.9 11.4 15.2 12.6 14.2 13.8H3.8C2.8 12.6 1.1 11.4 1.1 8.6C1.1 4.4 4 .8 9 .8Z",
+  art:([a,b,c,t])=>G(a)+C(5,4,1,b)+C(7.4,2.8,.7,b)+C(13.4,4.4,.8,b)+eyes(8.6,3,1.9)+L("M7.4 11.4q1.6 1.4 3.2 0",t,.6)+C(3.6,11,1,c)+C(14.4,11,1,c)},
+ jelly:{name:"Jellyfish",tail:"fringe",d:"M1.2 11.6C1.2 5.4 4.6 1.2 9 1.2S16.8 5.4 16.8 11.6C15.4 10.2 14 10.2 12.9 11.6C11.6 10.2 10.4 10.2 9 11.6C7.6 10.2 6.4 10.2 5.1 11.6C4 10.2 2.6 10.2 1.2 11.6Z",
+  art:([a,b,c,t])=>G(a)+E(9,3,5,2.4,b,'opacity=".7"')+shut(7.4,2.8,t)+C(4.2,8.8,.9,c)+C(13.8,8.8,.9,c)+L("M8 9q1 .9 2 0",t,.5)},
+ lady:{name:"Ladybird",tail:"bows",d:"M9 1C11 1 12.4 2.2 12.8 3.8C15.6 5 17.2 7.4 17.2 10.4C17.2 14.4 13.6 17.4 9 17.4S.8 14.4.8 10.4C.8 7.4 2.4 5 5.2 3.8C5.6 2.2 7 1 9 1Z",
+  art:([a,b,c,t])=>G(a)+P("M0 0H18V4.6Q9 8.4 0 4.6Z",t)+R(8.6,6,.8,12,t)+[[5,8.6],[13,8.6],[3.8,12.6],[14.2,12.6],[6.6,15.2],[11.4,15.2]].map(([x,y])=>C(x,y,1.35,t)).join("")+eyes(3.6,2,1.1),
+  over:([a,b,c,t])=>L("M7 1.8Q5.6-.6 3.6.4M11 1.8Q12.4-.6 14.4.4",t,.45)},
+ bee:{name:"Bee",tail:"flags",d:"M9 1.4C12.4 1.4 14.4 4 14.4 8.4C14.4 13 12 17.2 9 17.2S3.6 13 3.6 8.4C3.6 4 5.6 1.4 9 1.4Z",
+  art:([a,b,c,t])=>G(a)+R(0,8,18,2.4,t)+R(0,12.2,18,2.4,t)+eyes(4.8,2.2,1.4)+L("M7.8 7q1.2.9 2.4 0",t,.5),
+  over:([a,b,c,t])=>E(2.6,7.4,3.6,2.1,b,'opacity=".75" transform="rotate(28 2.6 7.4)"')+E(15.4,7.4,3.6,2.1,b,'opacity=".75" transform="rotate(-28 15.4 7.4)"')},
+ monarch:{name:"Butterfly",tail:"twin",d:SHAPES.butterfly.d,
+  art:([a,b,c,t])=>G(a)+[-1,1].map(s=>C(9+s*5,5,2.4,b)+C(9+s*5,5,1,t)+C(9+s*3.8,12.8,1.7,c)).join("")+E(9,9.6,.85,6,t),
+  over:([a,b,c,t])=>L("M8.6 4.2Q7.4.6 5.6.8M9.4 4.2Q10.6.6 12.4.8",t,.4)},
+ wyrm:{name:"Dragon",tail:"chain",d:"M9 1L12 3.4L16.9 1.8L15.2 7L17.5 10.6L12.8 12L11.4 17L9 14.6L6.6 17L5.2 12L.5 10.6L2.8 7L1.1 1.8L6 3.4Z",
+  art:([a,b,c,t])=>G(a)+P("M5.4 11.4Q9 9 12.6 11.4L9 15.4Z",b)+eyes(7,2.9,1.7)+P("M3 3.2L6.6 5L4.4 6.2Z",c)+P("M15 3.2L11.4 5L13.6 6.2Z",c)+C(8,11.8,.5,t)+C(10,11.8,.5,t)},
+ manta:{name:"Manta",tail:"streamers",d:"M9 2C11 4.4 14.8 5 17.9 7.2C14.6 8.6 12 10.8 9 15.4C6 10.8 3.4 8.6.1 7.2C3.2 5 7 4.4 9 2Z",
+  art:([a,b,c,t])=>G(a)+P("M9 5.6Q12.6 8 9 15.4Q5.4 8 9 5.6Z",b)+C(4.4,7,.7,c)+C(13.6,7,.7,c)+eyes(5.6,1.8,.9)},
+ rocket:{name:"Rocket",tail:"streamers",d:"M9 .6C12.4 3.4 13.4 7 13.2 11L16.6 16L12 14.6H6L1.4 16L4.8 11C4.6 7 5.6 3.4 9 .6Z",
+  art:([a,b,c,t])=>G(a)+P("M0 0H18V4.4Q9 6.6 0 4.4Z",b)+C(9,8.6,2.5,t)+C(9,8.6,1.7,c)+R(0,12.2,18,1.2,b)},
+ daruma:{name:"Daruma",tail:"tuft",d:"M9 1.2C13.9 1.2 16.9 5.6 16.9 10.4C16.9 14.8 13.6 17.4 9 17.4S1.1 14.8 1.1 10.4C1.1 5.6 4.1 1.2 9 1.2Z",
+  art:([a,b,c,t])=>G(a)+E(9,7.8,5.4,4.4,"#fff3dc")+eyes(7.4,2.4,1.5)+L("M4.6 5.4q1.8-1.8 3.4-.4M13.4 5.4q-1.8-1.8-3.4-.4",t,.75)+L("M7.4 10q1.6.8 3.2 0",t,.55)+L("M6 13.6q3 2 6 0",b,1)+R(8.5,13,1,4,c)},
+ sunny:{name:"Sunny",tail:"ribbons",d:SHAPES.bloom.d,
+  art:([a,b,c,t])=>G(a)+C(9,9,5.2,b)+shut(8,2.3,t)+L("M7 10.6q2 2 4 0",t,.65)+C(5.4,10.4,.9,c)+C(12.6,10.4,.9,c)},
+ chick:{name:"Chick",tail:"bows",d:SHAPES.round.d,
+  art:([a,b,c,t])=>G(a)+E(9,14.6,5.4,3.4,b)+eyes(7.4,3,1.5)+P("M7.2 9.8H10.8L9 12.4Z",c)+L("M9 2.4q-.6-2.2 1.4-2.2",t,.5)},
+ swift:{name:"Swift",tail:"twin",d:SHAPES.swallow.d,
+  art:([a,b,c,t])=>G(a)+P("M-1 2L9 8.6L19 2V-1H-1Z",b)+E(9,9.6,2.4,5,c)+eyes(5,1.35,.9)+P("M8.2 6.2H9.8L9 7.6Z",t)}};
+for(const[id,b]of Object.entries(BEASTS))SHAPES[id]={...b,note:"Character",c:[9,9],b:[9,id==="octo"?13.8:id==="jelly"?11:17.2],beast:true};
+
+/* The colourways on the shelf: eight for every shape. */
+const LOOKS=[
+ ["quarters","ourkite","ribbons"],["sash","crimson","tuft"],["sun","indigo","tuft"],["nest","magenta","streamers"],
+ ["cross","marigold","tuft"],["chevrons","night","ribbons"],["pillars","sky","bows"],["rays","plum","ribbons"],
+ ["moon","plum","tuft"],["horns","indigo","tuft"],["halves","pastel","bows"],["dots","crimson","ribbons"],
+ ["target","lagoon","tuft"],["stripes","ember","streamers"],["cap","forest","ribbons"],["beads","marigold","tuft"],
+ ["quarters","sorbet","bows"],["cross","lagoon","streamers"],["chevrons","magenta","bows"],["sash","indigo","ribbons"],
+ ["xsplit","coral","twin"],["pinwheel","sorbet","ribbons"],["rainbow","ourkite","fringe"],["bow","sunset","chain"],
+ ["checker","kimono","tuft"],["zigzag","teal","flags"],["waves","ocean","octopus"],["scales","mint","fringe"],
+ ["eye","gold","ribbons"],["flower","berry","twin"],["face","marigold","bows"],["hearts","bubblegum","bows"],
+ ["stars","grape","flags"],["confetti","pastel","fringe"],["cube","ember","ribbons"],["frame","kimono","chain"],
+ ["tips","ocean","twin"],["lattice","earth","tuft"],
+ ["split","tangerine","fringe"],["bands3","cobalt","tuft"],["corner","cherry","flags"],["gems","aqua","chain"],
+ ["twinsun","rose","bows"],["moonstar","galaxy","twin"],["swirl","emerald","octopus"],["spine","lilac","fringe"],
+ ["split","slate","streamers"],["spine","peach","ribbons"],["gems","cocoa","tuft"],["bands3","olive","flags"],
+ ["twinsun","lemon","chain"],["moonstar","night","tuft"],["swirl","snow","ribbons"],["corner","lemon","twin"],["comet","neon","streamers"],["ladder","coral","flags"],
+ ["face","sky","flags"],["pinwheel","kimono","tuft"],["xsplit","ourkite","bows"]];
+/* Twelve of each shape; the step shares no factor with the length, so none repeats. */
+const STEP=[5,7,11,13].find(s=>{let a=s,b=LOOKS.length-1;while(b)[a,b]=[b,a%b];return a===1});
+const FAMILY=Object.keys(SHAPES).filter(s=>!SHAPES[s].beast).map((s,n)=>Array.from({length:16},(_,i)=>{const[pattern,palette,tail]=LOOKS[i===0?0:1+(n*3+i*STEP)%(LOOKS.length-1)];return {shape:s,pattern,palette,tail}}));
+const NATURAL={owl:"cocoa",cat:"tangerine",fox:"tangerine",panda:"rose",frog:"forest",koicarp:"cherry",octo:"lilac",jelly:"aqua",lady:"cherry",bee:"lemon",monarch:"marigold",wyrm:"emerald",manta:"slate",rocket:"snow",daruma:"cherry",sunny:"marigold",chick:"lemon",swift:"cobalt"};
+const COATS=["marigold","aqua","lilac","rose","emerald","cobalt","peach","galaxy","sorbet","cherry","slate","tangerine"];
+const beastLooks=(id,n)=>[NATURAL[id],...COATS.filter(c=>c!==NATURAL[id]).slice(n%4,n%4+7)].map(palette=>({shape:id,pattern:"own",palette,tail:SHAPES[id].tail}));
+FAMILY.unshift(...Object.keys(BEASTS).map(beastLooks));
+
+/* more tails: [x,y] is where they hang, then the colourway */
+const line=(d,c,w=.45)=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const cord=(x,y,t,d="c2.6 1.6-2.6 3.6 0 5.4s-2 3 0 4.4")=>line(`M${x} ${y}${d}`,t,.35);
+const strung=(draw)=>([x,y],p)=>cord(x,y,p[3])+[[1.2,1.8],[-.9,4],[.1,6.3],[-.8,8.6]].map(([dx,dy],i)=>draw(x+dx,y+dy,p[i%3],i)).join("");
+const heartAt=(x,y,f,s=1)=>P(`M${x} ${y+1.2*s}C${x-1.9*s} ${y-.1*s} ${x-.95*s} ${y-1.6*s} ${x} ${y-.5*s}C${x+.95*s} ${y-1.6*s} ${x+1.9*s} ${y-.1*s} ${x} ${y+1.2*s}Z`,f);
+const starAt=(x,y,f)=>P(`M${x} ${y-1.4}l.4 1 1.1.1-.85.75.25 1.1-.9-.6-.9.6.25-1.1-.85-.75 1.1-.1z`,f);
+Object.assign(TAILS,{
+ hearts:{name:"Hearts",draw:strung((x,y,f)=>heartAt(x,y,f))},
+ stars:{name:"Stars",draw:strung((x,y,f)=>starAt(x,y,f))},
+ bubbles:{name:"Bubbles",draw:strung((x,y,f,i)=>C(x,y,1.15-i*.15,f))},
+ beadline:{name:"Beads",draw:([x,y],[a,b,c,t])=>line(`M${x} ${y}V${y+10}`,t,.25)+[1,2.6,4.2,5.8,7.4,9].map((dy,i)=>C(x,y+dy,i%2?.5:.8,[a,b,c][i%3])).join("")},
+ leaves:{name:"Leaves",draw:strung((x,y,f,i)=>`<ellipse cx="${x}" cy="${y}" rx="1.7" ry=".75" fill="${f}" transform="rotate(${i%2?35:-35} ${x} ${y})"/>`)},
+ squares:{name:"Tickets",draw:strung((x,y,f,i)=>`<rect x="${x-.9}" y="${y-.9}" width="1.8" height="1.8" rx=".3" fill="${f}" transform="rotate(${i*23+12} ${x} ${y})"/>`)},
+ drops:{name:"Drops",draw:strung((x,y,f)=>P(`M${x} ${y-1.4}C${x+1.5} ${y+.2} ${x+1} ${y+1.3} ${x} ${y+1.3}S${x-1.5} ${y+.2} ${x} ${y-1.4}Z`,f))},
+ lanterns:{name:"Lanterns",draw:([x,y],[a,b,c,t])=>line(`M${x} ${y}V${y+9}`,t,.3)+[[2,a],[5,b],[8,c]].map(([dy,f])=>`<ellipse cx="${x}" cy="${y+dy}" rx="1.5" ry="1.1" fill="${f}"/>`+line(`M${x-.8} ${y+dy-1.1}h1.6M${x-.8} ${y+dy+1.1}h1.6`,t,.3)).join("")},
+ spinners:{name:"Pinwheels",draw:strung((x,y,f)=>P(`M${x} ${y}l1.7-.5-.6-1.1zM${x} ${y}l.5 1.7 1.1-.6zM${x} ${y}l-1.7.5.6 1.1zM${x} ${y}l-.5-1.7-1.1.6z`,f))},
+ stack:{name:"Arrow stack",draw:([x,y],[a,b,c])=>[0,1,2,3,4].map(i=>{const w=2.3-i*.32,top=y-.4+i*1.9;return P(`M${x} ${top}L${x+w} ${top+2.2}L${x} ${top+1.4}L${x-w} ${top+2.2}Z`,[a,b,c][i%3])}).join("")},
+ tassel:{name:"Tassel",draw:([x,y],[a,b,c,t])=>line(`M${x} ${y}v2.4`,t,.35)+[-1.8,-.9,0,.9,1.8].map((d,i)=>line(`M${x} ${y+2.6}q${d*.5} 2.6 ${d} 5.4`,[b,c][i%2],.45)).join("")+C(x,y+2.6,1,a)},
+ tassels3:{name:"Three tassels",draw:([x,y],[a,b,c])=>[[-2.6,a],[0,b],[2.6,c]].map(([d,f])=>line(`M${x} ${y}q${d*.3} 1.8 ${d} 3.4`,f,.4)+P(`M${x+d} ${y+3.2}l1.2 3.4h-2.4z`,f)+C(x+d,y+3.4,.7,f)).join("")},
+ pennant:{name:"Pennant",draw:([x,y],[a,b,c])=>P(`M${x-1.6} ${y-.4}H${x+1.6}C${x+3} ${y+3} ${x-1.4} ${y+5} ${x+.4} ${y+10}C${x-3.4} ${y+6} ${x+.6} ${y+3.6} ${x-1.6} ${y-.4}Z`,b)+line(`M${x} ${y}c1 2.6-1.8 4.6-.2 7.4`,c,.5)},
+ comet:{name:"Comet",draw:([x,y],[a,b,c])=>P(`M${x-2} ${y-.6}Q${x} ${y+1} ${x+2} ${y-.6}Q${x+1} ${y+5} ${x+2.6} ${y+10.4}Q${x-1.2} ${y+5.6} ${x-2} ${y-.6}Z`,b)+P(`M${x-.9} ${y}Q${x+.2} ${y+1} ${x+1} ${y}Q${x+.4} ${y+3.6} ${x+1.2} ${y+6.4}Q${x-.6} ${y+3.6} ${x-.9} ${y}Z`,c)},
+ spiral:{name:"Corkscrew",draw:([x,y],[a,b])=>line(`M${x} ${y}c3.2.4 3.2 2.4 0 2.4s-3.2 2 0 2.4s3.2 2 0 2.4s-3.2 2 0 2.6`,b,.75)},
+ zig:{name:"Zigzag",draw:([x,y],[a,b,c])=>line(`M${x} ${y}l2 1.5-4 1.7 4 1.7-4 1.7 4 1.7-2 1.5`,c,.7)},
+ braid:{name:"Braid",draw:([x,y],[a,b,c])=>[[1,b],[-1,c]].map(([s,f])=>line(`M${x} ${y}q${s*3} 1.7 0 3.4t0 3.4t0 3.4`,f,.65)).join("")},
+ trio:{name:"Wide waves",draw:([x,y],[a,b,c])=>[[-2.2,a],[0,b],[2.2,c]].map(([d,f])=>line(`M${x+d*.25} ${y}c${d+2.2} 2-${2.2-d} 4.4 ${d} 6.6s${d*.2} 2.4 ${d*.9} 3.6`,f,.8)).join("")},
+ spectrum:{name:"Spectrum",draw:([x,y],[a,b,c,t])=>[a,b,c,t,a].map((f,i)=>line(`M${x+(i-2)*.7} ${y-.3}q${(i-2)*1.6+1.6} 3 ${(i-2)*1.1} 5.4t${(i-2)*.9} 4`,f,.6)).join("")},
+ forked:{name:"Fork",draw:([x,y],[a,b])=>P(`M${x-1.4} ${y-.4}H${x+1.4}L${x+4} ${y+9}L${x+1.6} ${y+7.4}L${x+.6} ${y+10}L${x} ${y+4.4}L${x-.6} ${y+10}L${x-1.6} ${y+7.4}L${x-4} ${y+9}Z`,b)},
+ feathers:{name:"Feathers",draw:([x,y],[a,b,c,t])=>[[-2.4,a,-18],[0,b,0],[2.4,c,18]].map(([d,f,r])=>line(`M${x} ${y}q${d*.4} 2 ${d} 3.2`,t,.25)+`<g transform="rotate(${-r} ${x+d} ${y+3.2})">`+`<ellipse cx="${x+d}" cy="${y+6}" rx="1.1" ry="3" fill="${f}"/>`+line(`M${x+d} ${y+3.2}v5`,t,.2)+`</g>`).join("")},
+ ladder:{name:"Ladder",draw:([x,y],[a,b,c,t])=>line(`M${x-1.4} ${y}v10M${x+1.4} ${y}v10`,t,.25)+[1.4,3.4,5.4,7.4,9.4].map((dy,i)=>line(`M${x-2} ${y+dy}h4`,[a,b,c][i%3],.9)).join("")},
+ minis:{name:"Kite train",draw:([x,y],[a,b,c,t])=>line(`M${x} ${y}q2.6 3 0 5.6t.4 5`,t,.25)+[[1,2.2,a,2],[.5,5.4,b,1.6],[-.4,8.4,c,1.2]].map(([dx,dy,f,s])=>P(`M${x+dx} ${y+dy-s}L${x+dx+s} ${y+dy}L${x+dx} ${y+dy+s*1.3}L${x+dx-s} ${y+dy}Z`,f)).join("")},
+ longbows:{name:"Many bows",draw:([x,y],[a,b,c,t])=>cord(x,y,t,"c3 1.4-3 3 0 4.6s-3 3 0 5.8")+[[1.5,1.3],[0,2.9],[-1.4,4.4],[.2,6.2],[-1.2,8],[-.2,9.8]].map(([dx,dy],i)=>P(`M${x+dx} ${y+dy}l-1.4-.8v1.6zM${x+dx} ${y+dy}l1.4-.8v1.6z`,[a,b,c][i%3])).join("")},
+ diamonds:{name:"Paper diamonds",draw:strung((x,y,f)=>P(`M${x} ${y-1.3}l1 1.3-1 1.3-1-1.3z`,f))},
+ flowers:{name:"Blossoms",draw:strung((x,y,f)=>[0,1,2,3,4].map(i=>C((x+.8*Math.cos(i*1.257)).toFixed(2),(y+.8*Math.sin(i*1.257)).toFixed(2),.62,f)).join("")+C(x,y,.45,"#fff6c8"))}});
+/* tails made of loose strands flutter one by one; the others swing as one piece */
+const LOOSE=new Set(["ribbons","streamers","fringe","octopus","twin","tassels3","braid","trio","spectrum","feathers"]);
+
+/* ---------- more colour: hand mixed, worked out around the colour wheel, and blended ---------- */
+Object.assign(PALETTES,{
+ holi:["#ff006e","#ffbe0b","#3a86ff","#8338ec"], carnival:["#06d6a0","#ef476f","#ffd166","#073b4c"],
+ retro:["#264653","#e9c46a","#e76f51","#2a9d8f"], vintage:["#f4f1de","#e07a5f","#3d405b","#81b29a"],
+ popart:["#ff0054","#ffdd00","#00bbf9","#390099"], jewel:["#5f0f40","#fb8b24","#0f4c5c","#9a031e"],
+ beach:["#00afb9","#fed9b7","#f07167","#0081a7"], autumn:["#bb3e03","#ee9b00","#005f73","#9b2226"],
+ spring:["#ffafcc","#bde0fe","#cdb4db","#7b6d8d"], tet:["#d90429","#ffd60a","#ffffff","#8d0801"],
+ lotus:["#f72585","#f1f7b5","#2d6a4f","#a4133c"], ricefield:["#e9d758","#297373","#ff8552","#39393a"],
+ hoian:["#f4a300","#c0392b","#2c3e50","#8e5a00"], halong:["#1b9aaa","#f5f1e3","#06402b","#146c78"],
+ sapa:["#4f772d","#ecf39e","#7f4f24","#31572c"], lantern2:["#e63946","#f1c453","#457b9d","#7a1f27"],
+ arcade:["#2d00f7","#f20089","#ffe74c","#16007a"], vapor:["#ff71ce","#01cdfe","#05ffa1","#b967ff"],
+ nordic:["#eceff4","#5e81ac","#bf616a","#2e3440"], desert:["#e6b89c","#9c6644","#4a7c59","#7f5539"],
+ parrot2:["#2dc653","#ff4800","#ffd000","#1a7431"], peacock:["#005f73","#0a9396","#ee9b00","#001219"],
+ flame:["#ff0000","#ff8700","#ffd300","#8b0000"], iceberg:["#caf0f8","#0096c7","#03045e","#023e8a"],
+ watermelon:["#ef233c","#fff1f1","#2b9348","#8d0b1d"], blueberry:["#3c096c","#9d4edd","#e0aaff","#240046"],
+ citrus:["#f9c80e","#f86624","#43bccd","#7a5a00"], mocha:["#ede0d4","#7f5539","#b08968","#432818"],
+ domino:["#111827","#f9fafb","#ef4444","#6b7280"], traffic:["#facc15","#111827","#ffffff","#a16207"],
+ usagi:["#ffffff","#ffb4a2","#6d597a","#b56576"], festive:["#006d32","#c1121f","#ffd60a","#00461f"]});
+
+/* colour-wheel mixes: 24 hues in five moods */
+const hsl=(h,s,l)=>{h=((h%360)+360)%360;const a=s*Math.min(l,1-l),f=n=>{const k=(n+h/30)%12,c=l-a*Math.max(-1,Math.min(k-3,9-k,1));return Math.round(c*255).toString(16).padStart(2,"0")};return "#"+f(0)+f(8)+f(4)};
+const HUES=["Red","Scarlet","Orange","Amber","Yellow","Lime","Leaf","Grass","Green","Jade","Mint","Teal","Cyan","Azure","Sea","Cobalt","Blue","Iris","Violet","Purple","Orchid","Magenta","Pink","Rose"];
+const MOODS={pop:h=>[hsl(h,.9,.55),hsl(h+120,.9,.55),hsl(h+240,.85,.52),hsl(h,.7,.24)],
+ duo:h=>[hsl(h,.82,.52),hsl(h+180,.88,.62),hsl(h,.55,.94),hsl(h,.7,.22)],
+ soft:h=>[hsl(h,.85,.82),hsl(h+36,.85,.84),hsl(h-36,.7,.76),hsl(h,.35,.42)],
+ deep:h=>[hsl(h,.55,.18),hsl(h+30,.9,.6),hsl(h+195,.85,.66),hsl(h,.45,.74)],
+ fade:h=>[hsl(h,.8,.42),hsl(h,.85,.6),hsl(h,.9,.82),hsl(h,.75,.2)]};
+for(const[mood,mix]of Object.entries(MOODS))HUES.forEach((name,i)=>PALETTES[`${mood}-${name.toLowerCase()}`]=mix(i*15));
+
+/* blends: each colour of a colourway is itself a run from one hue to another */
+const BLENDS={aurora:["#00f5a0:#00d9f5","#7b2ff7:#f107a3","#fff95b:#ff930f","#143d59"],
+ sunrise2:["#ff512f:#f09819","#ffe259:#ffa751","#654ea3:#eaafc8","#7a2e12"],
+ lagoon2:["#2193b0:#6dd5ed","#11998e:#38ef7d","#f7971e:#ffd200","#0b4a5a"],
+ cotton:["#ff9a9e:#fecfef","#a1c4fd:#c2e9fb","#fbc2eb:#a6c1ee","#6f5a86"],
+ galaxy2:["#0f0c29:#302b63","#ff6fd8:#3813c2","#5ee7df:#b490ca","#d9d2ff"],
+ lava:["#f12711:#f5af19","#200122:#6f0000","#ffd89b:#ff7e5f","#5a0d00"],
+ forest2:["#134e5e:#71b280","#dce35b:#45b649","#ba8b02:#e8cb6b","#0d3a26"],
+ neon2:["#12c2e9:#c471ed","#f64f59:#ffb347","#00ff87:#60efff","#1b1035"],
+ peachy:["#ffecd2:#fcb69f","#ff758c:#ff7eb3","#fddb92:#d1fdff","#a04a45"],
+ ocean2:["#000046:#1cb5e0","#43cea2:#185a9d","#c9ffbf:#ffafbd","#9fdcf5"],
+ candy2:["#f953c6:#b91d73","#fceabb:#f8b500","#7f7fd5:#91eae4","#6b1050"],
+ royal2:["#41295a:#2f0743","#f7b733:#fc4a1a","#8e2de2:#4a00e0","#f0d9ff"],
+ meadow2:["#a8e063:#56ab2f","#fdfc47:#24fe41","#ff9966:#ff5e62","#2f6b1b"],
+ steel2:["#bdc3c7:#2c3e50","#e0eafc:#cfdef3","#ff4b1f:#ff9068","#1f2a36"],
+ rainbow2:["#ff0844:#ffb199","#f9d423:#ff4e50","#4facfe:#00f2fe","#5a2a82"],
+ dawn:["#ee9ca7:#ffdde1","#2980b9:#6dd5fa","#f2994a:#f2c94c","#8a4d63"],
+ mango2:["#ffe000:#799f0c","#f7971e:#ffd200","#ee0979:#ff6a00","#6a4a00"],
+ berry2:["#8e0e00:#1f1c18","#da22ff:#9733ee","#ff6a88:#ff99ac","#ffd0dc"],
+ mint2:["#d4fc79:#96e6a1","#84fab0:#8fd3f4","#fbc2eb:#a18cd1","#2f7a5b"],
+ gold2:["#bf953f:#fcf6ba","#232526:#414345","#aa771c:#fbf5b7","#8a6a1c"],
+ twilight:["#0f2027:#2c5364","#ee9ca7:#734b6d","#f3904f:#3b4371","#b9d6e2"],
+ tropic2:["#00c9ff:#92fe9d","#fc466b:#3f5efb","#fdbb2d:#22c1c3","#0a5f73"],
+ rosegold:["#f4c4f3:#fc67fa","#ffd3a5:#fd6585","#e0c3fc:#8ec5fc","#7a3f68"],
+ ember2:["#ff4e00:#ec9f05","#3a1c71:#d76d77","#ffaf7b:#fff1c1","#5b1d00"]};
+const blendDefs=[];
+for(const[name,four_]of Object.entries(BLENDS))PALETTES[name]=four_.map((part,i)=>{
+ if(!part.includes(":"))return part;const[from,to]=part.split(":"),id=`b-${name}-${i}`;
+ /* measured in the drawing's own units, so a straight tail line is painted too */
+ blendDefs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${[0,18,9][i%3]}" y1="0" x2="${[18,0,9][i%3]}" y2="26"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient>`);
+ return `url(#${id})`});
+/* one flat colour that stands for a paint, for swatches and the colour fields */
+const flat=c=>{const m=/^url\(#b-(.+)-(\d)\)$/.exec(c);return m?BLENDS[m[1]][+m[2]].split(":")[0]:c};
+const shown=c=>{const m=/^url\(#b-(.+)-(\d)\)$/.exec(c);return m?`linear-gradient(180deg,${BLENDS[m[1]][+m[2]].replace(":",",")})`:c};
+/* a colourway someone mixed travels inside the kite's code */
+function paint(name){if(PALETTES[name])return true;
+ const m=/^mix((?:~[0-9a-f]{6}){4})$/.exec(name||"");if(!m)return false;
+ PALETTES[name]=m[1].slice(1).split("~").map(h=>"#"+h);return true}
+const mixOf=list=>{const name="mix"+list.map(c=>"~"+c.slice(1).toLowerCase()).join("");paint(name);return name};
+function randomMix(){const h=Math.random()*360,moods=Object.values(MOODS),m=moods[Math.floor(Math.random()*moods.length)](h);
+ if(Math.random()<.5)m[1]=hsl(h+60+Math.random()*240,.6+Math.random()*.4,.45+Math.random()*.35);
+ if(Math.random()<.5)m[2]=hsl(h+60+Math.random()*240,.6+Math.random()*.4,.35+Math.random()*.5);
+ return mixOf(m)}
+
+/* ---------- the second shelf: added after the first, so the first stays as it was ---------- */
+Object.assign(PALETTES,{
+ flamingo:["#ff4f8b","#ffd6e5","#12355b","#a3154f"],
+ sapphire:["#102a83","#4cc9f0","#f72585","#0a1850"],
+ mango:["#ffb703","#fb8500","#023047","#8a4b00"],
+ matcha:["#a7c957","#386641","#f2e8cf","#26462d"],
+ sakura:["#ffc2d1","#fb6f92","#ffffff","#a8435f"],
+ turquoise:["#14b8a6","#fef3c7","#be123c","#0f5e55"],
+ violet:["#7c3aed","#fbbf24","#f5f3ff","#4c1d95"],
+ brick:["#9c3d2e","#f0c987","#2f4858","#5e241b"],
+ glacier:["#cfe8ff","#3a86ff","#1d3557","#27548a"],
+ tropic:["#00b894","#fdcb6e","#e17055","#00695c"],
+ midnight:["#0b132b","#5bc0be","#f4d35e","#8aa4c8"],
+ candyfloss:["#fbb1ff","#b8f2e6","#ffa69e","#7c5c99"],
+ maple:["#d00000","#ffba08","#370617","#9d0208"],
+ meadow:["#80b918","#ffff3f","#007f5f","#2b5c1c"],
+ steel:["#495057","#dee2e6","#f08c00","#212529"],
+ royal:["#3a0ca3","#f9c74f","#f72585","#240661"]});
+
+Object.assign(PATTERNS,{
+ stripesV:{name:"Pinstripes",draw:(k,[a,b])=>G(a)+[1,4.2,7.4,10.6,13.8,17].map(x=>R(x-.6,0,1.2,18,b)).join("")},
+ horizon:{name:"Horizon",draw:(k,[a,b,c])=>G(a)+R(0,k.c[1],18,18,b)+R(0,k.c[1]-.6,18,1.2,c)},
+ bigx:{name:"Saltire",draw:(k,[a,b])=>{const[x,y]=k.c;return G(a)+`<path d="M${x-12} ${y-12}l24 24M${x+12} ${y-12}l-24 24" stroke="${b}" stroke-width="3" fill="none"/>`}},
+ plus:{name:"Plus",draw:(k,[a,b,c])=>{const[x,y]=k.c;return G(a)+R(x-1.5,0,3,18,b)+R(0,y-1.5,18,3,b)+R(x-1.5,y-1.5,3,3,c)}},
+ polka:{name:"Polka",draw:(k,[a,b,c])=>G(a)+[[4,5,b],[13.4,3.6,c],[9,9,b],[3.6,13,c],[14.4,11.6,b],[9,15.6,c]].map(([x,y,f])=>C(x,y,2.1,f)).join("")},
+ sunrise:{name:"Sunrise",draw:(k,[a,b,c])=>{const y=k.c[1]+2;return G(a)+[0,1,2,3,4,5,6].map(i=>{const t=Math.PI+i*Math.PI/6;return `<path d="M9 ${y}L${(9+16*Math.cos(t-.1)).toFixed(2)} ${(y+16*Math.sin(t-.1)).toFixed(2)}L${(9+16*Math.cos(t+.1)).toFixed(2)} ${(y+16*Math.sin(t+.1)).toFixed(2)}Z" fill="${b}"/>`}).join("")+C(9,y,3.6,c)+R(0,y,18,18,b)}},
+ peaks:{name:"Mountains",draw:(k,[a,b,c])=>G(a)+C(13,5,2,c)+P("M-1 15L6 7L11 15Z",b)+P("M6 15L12.4 9L19 15Z",c)+R(0,14.8,18,5,b)},
+ bigheart:{name:"Big heart",draw:(k,[a,b,c])=>{const[x,y]=k.c,h=(s,f)=>P(`M${x} ${y+4*s}C${x-6.4*s} ${y-.4*s} ${x-3.2*s} ${y-5.4*s} ${x} ${y-1.6*s}C${x+3.2*s} ${y-5.4*s} ${x+6.4*s} ${y-.4*s} ${x} ${y+4*s}Z`,f);return G(a)+h(1.15,b)+h(.55,c)}},
+ squares:{name:"Squares",draw:(k,[a,b,c])=>{const[x,y]=k.c;return G(a)+R(x-5,y-5,10,10,b)+R(x-3,y-3,6,6,c)+R(x-1.2,y-1.2,2.4,2.4,a)}},
+ bolt:{name:"Lightning",draw:(k,[a,b])=>G(a)+P("M10.8 1L4.6 9.6H8.2L6.8 17L13.6 7.4H9.8Z",b)},
+ petals:{name:"Petals",draw:(k,[a,b,c])=>{const[x,y]=k.c;return G(a)+[0,90,180,270].map(r=>`<ellipse cx="${x}" cy="${y-3.6}" rx="1.9" ry="3.6" fill="${b}" transform="rotate(${r+45} ${x} ${y})"/>`).join("")+C(x,y,1.6,c)}},
+ tritone:{name:"Tri-fold",draw:(k,[a,b,c])=>{const[x,y]=k.c;return G(a)+P(`M${x} ${y}L-3 ${y+4}V22H${x}Z`,b)+P(`M${x} ${y}L21 ${y+4}V22H${x}Z`,c)}},
+ ripple:{name:"Ripples",draw:(k,[a,b])=>{const[x,y]=k.c;return G(a)+[2.4,5,7.6,10.2].map(r=>`<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${b}" stroke-width="1"/>`).join("")}}});
+
+Object.assign(SHAPES,{
+ slim:{name:"Slim",note:"Long and narrow",d:"M9 .4L14.4 6L9 17.6L3.6 6Z",c:[9,6.6],b:[9,17.6]},
+ broad:{name:"Broad",note:"Wide diamond",d:"M9 2.4L17.7 8L9 17.4L.3 8Z",c:[9,8.2],b:[9,17.4]},
+ pentagon:{name:"Pentagon",note:"Flat foot",d:"M9 .7L17.2 7L14 16.8H4L.8 7Z",c:[9,9],b:[9,16.8]},
+ lozenge:{name:"Lozenge",note:"Flat hexagon",d:"M4.6 2H13.4L17.7 9L13.4 16H4.6L.3 9Z",c:[9,9],b:[9,16]},
+ keystone:{name:"Keystone",note:"Narrow foot",d:"M1.8 2H16.2L13.2 17H4.8Z",c:[9,8.6],b:[9,17]},
+ hourglass:{name:"Hourglass",note:"Pinched waist",d:"M1.8 1.4H16.2L11.4 9L16.2 16.6H1.8L6.6 9Z",c:[9,9],b:[9,16.6]},
+ tetra:{name:"Cross",note:"Four arms",d:"M6.2.8H11.8V6H17.2V11.4H11.8V17.2H6.2V11.4H.8V6H6.2Z",c:[9,8.7],b:[9,17.2]},
+ chevron:{name:"Chevron",note:"One broad V",d:"M9 .8L17.5 7.6V15.6L9 10.8L.5 15.6V7.6Z",c:[9,6.4],b:[9,10.8]},
+ tandem:{name:"Tandem",note:"Two deltas",d:"M9 .6L14.2 8H11.6L17.5 16.6L9 13.4L.5 16.6L6.4 8H3.8Z",c:[9,9],b:[9,13.4]},
+ lantern:{name:"Lantern",note:"Paper light",d:"M5.8.9H12.2L16.4 6V12L12.2 17.1H5.8L1.6 12V6Z",c:[9,9],b:[9,17.1]},
+ leaf:{name:"Leaf",note:"Two curves",d:"M9 .5C15 4.4 16.8 11.2 9 17.5C1.2 11.2 3 4.4 9 .5Z",c:[9,8.6],b:[9,17.5]},
+ smile:{name:"Crescent",note:"Curved moon",d:"M.7 3.6C4.2 13.4 13.8 13.4 17.3 3.6C19.2 20.4-1.2 20.4.7 3.6Z",c:[9,13],b:[9,16.2]},
+ ridge:{name:"Ridge",note:"Jagged wings",d:"M.6 2.8L7.6 6.4H10.4L17.4 2.8L15 12.2L10.8 11L9 16.8L7.2 11L3 12.2Z",c:[9,8.6],b:[9,16.8]},
+ window:{name:"Square",note:"Plain square",d:"M1.6 1.6H16.4V16.4H1.6Z",c:[9,9],b:[9,16.4]},
+ compass:{name:"Compass",note:"Eight points",d:"M9 .5L11 4.4L15.2 2.8L13.6 7L17.5 9L13.6 11L15.2 15.2L11 13.6L9 17.5L7 13.6L2.8 15.2L4.4 11L.5 9L4.4 7L2.8 2.8L7 4.4Z",c:[9,9],b:[9,17.5]},
+ fin:{name:"Fringe cut",note:"Stepped edge",d:"M9 .7L17.2 8.6q-1.8 1-1.8 3q-2 0-2.2 2.2q-2.2-.2-2.4 1.8q-1.4.2-1.8 1.9q-.4-1.7-1.8-1.9q-.2-2-2.4-1.8q-.2-2.2-2.2-2.2q0-2-1.8-3Z",c:[9,8],b:[9,17.4]}});
+
+const BEASTS2={
+ whale:{name:"Whale",tail:"streamers",d:"M.8 8.4C.8 4.2 4.4 1.8 9 1.8S17.2 4.2 17.2 8.4C17.2 12.2 14 14.4 11.2 14.8L13.8 17.4L9 16L4.2 17.4L6.8 14.8C4 14.4.8 12.2.8 8.4Z",b:[9,16],
+  art:([a,b,c,t])=>G(a)+P("M0 10.4Q9 7.6 18 10.4V19H0Z",b)+eyes(7.6,4.4,1.35)+L("M6.8 11.6q2.2 1.6 4.4 0",t,.55)+L("M9 2.2V.2M9 .8q-1.4-1-2.6 0M9 .8q1.4-1 2.6 0",c,.55)},
+ penguin:{name:"Penguin",tail:"tuft",d:"M9 .7C13.2.7 14.9 4.4 15.3 8L17.7 12.2L15.1 11.6C14.7 15.2 12.3 17.3 9 17.3S3.3 15.2 2.9 11.6L.3 12.2L2.7 8C3.1 4.4 4.8.7 9 .7Z",
+  art:([a,b,c,t])=>G("#232a44")+P("M9 5.4C11 2.8 14.2 4.6 13.4 8.4C14.6 13 12 16.4 9 16.4S3.4 13 4.6 8.4C3.8 4.6 7 2.8 9 5.4Z","#f7f5f0")+eyes(6.8,2.2,1.25)+P("M7.4 8.8H10.6L9 11Z",c)+C(5,10,.9,a)+C(13,10,.9,a)},
+ bat:{name:"Bat",tail:"flags",d:"M9 4.2L10.8 2L11.2 4.8C13.6 2.6 16.6 2.4 17.8 4.4C16.4 5.4 16.6 7.8 17.2 9.8C15.4 8.6 13.8 9.2 13.4 11.2C12 10 10.4 10.8 9 14.4C7.6 10.8 6 10 4.6 11.2C4.2 9.2 2.6 8.6.8 9.8C1.4 7.8 1.6 5.4.2 4.4C1.4 2.4 4.4 2.6 6.8 4.8L7.2 2Z",b:[9,14.4],
+  art:([a,b,c,t])=>G(a)+E(9,7.6,3.4,3.8,t,'opacity=".28"')+eyes(6.8,1.7,1.2)+P("M7.8 9L8.4 10.4L9 9.2L9.6 10.4L10.2 9Z","#fff")},
+ rabbit:{name:"Rabbit",tail:"bows",d:"M5.4.5C7.5.5 8 3.9 8.2 6.2H9.8C10 3.9 10.5.5 12.6.5C14.8.5 14.2 4.9 13 7C15.4 8.3 16.7 10.3 16.7 12.4C16.7 15.4 13.3 17.4 9 17.4S1.3 15.4 1.3 12.4C1.3 10.3 2.6 8.3 5 7C3.8 4.9 3.2.5 5.4.5Z",
+  art:([a,b,c,t])=>G(b==="#ffffff"?a:"#fbf3ee")+E(5.8,3.8,.9,2.4,c)+E(12.2,3.8,.9,2.4,c)+eyes(11,3,1.3)+E(9,13.2,1,.7,c)+L("M9 13.8q-.8 1.3-1.8.6M9 13.8q.8 1.3 1.8.6",t,.45)+C(4,13.2,1.1,a)+C(14,13.2,1.1,a)},
+ bear:{name:"Bear",tail:"ribbons",d:SHAPES.panda.d,
+  art:([a,b,c,t])=>G(a)+C(4,4,1.4,b)+C(14,4,1.4,b)+eyes(8.8,3,1.3)+E(9,13,3.6,2.8,b)+E(9,11.8,1.3,.9,t)+L("M9 12.6v1.2q-.8 1-1.7.4M9 13.8q.8 1 1.7.4",t,.45)},
+ pig:{name:"Pig",tail:"twin",d:"M2.2 1.8L6.4 4C8 3.4 10 3.4 11.6 4L15.8 1.8L16.5 7C17 8.2 17.3 9.3 17.3 10.4C17.3 14.4 13.6 17.3 9 17.3S.7 14.4.7 10.4C.7 9.3 1 8.2 1.5 7Z",
+  art:([a,b,c,t])=>G("#ffb6c9")+P("M3.2 3.4L5.6 5L3.4 6.6Z",a)+P("M14.8 3.4L12.4 5L14.6 6.6Z",a)+eyes(8,3.4,1.3)+E(9,12,3.3,2.4,"#ff8fab")+E(7.8,12,.6,.9,t)+E(10.2,12,.6,.9,t)+C(3.8,11.6,1,a)+C(14.2,11.6,1,a)},
+ tiger:{name:"Tiger",tail:"streamers",d:SHAPES.panda.d,
+  art:([a,b,c,t])=>G(a)+P("M7.8 3.4L9 6.8L10.2 3.4Z",t)+P("M.8 8.4L4.8 9.6L.8 10.8Z",t)+P("M17.2 8.4L13.2 9.6L17.2 10.8Z",t)+P("M1.6 12.4L4.6 12.8L2.4 14.4Z",t)+P("M16.4 12.4L13.4 12.8L15.6 14.4Z",t)+eyes(8.8,2.9,1.35)+E(9,13.2,3.2,2.5,"#fff4e0")+P("M7.8 11.6H10.2L9 13Z",t)+L("M9 13v.8q-.8 1-1.6.4M9 13.8q.8 1 1.6.4",t,.45)},
+ robot:{name:"Robot",tail:"chain",d:"M8.4.5H9.6V2.6H14.6Q16.4 2.6 16.4 4.4V7H17.7V11.4H16.4V15.4Q16.4 17.2 14.6 17.2H3.4Q1.6 17.2 1.6 15.4V11.4H.3V7H1.6V4.4Q1.6 2.6 3.4 2.6H8.4Z",
+  art:([a,b,c,t])=>G(a)+R(3.2,4.6,11.6,6.4,t)+C(6.2,7.8,1.5,b)+C(11.8,7.8,1.5,b)+R(5,13,8,2.4,b)+[6.6,8.6,10.6].map(x=>R(x,13,.5,2.4,t)).join("")+C(9,1.2,1,c)},
+ ghost:{name:"Ghost",tail:"none",d:"M9 .7C13.4.7 16.1 4.2 16.1 8.6V17.3L13.8 15.4L11.4 17.3L9 15.4L6.6 17.3L4.2 15.4L1.9 17.3V8.6C1.9 4.2 4.6.7 9 .7Z",b:[9,15.4],
+  art:([a,b,c,t])=>G("#f4f2fb")+eyes(7.2,2.7,1.7)+E(9,11.2,1.3,1.7,"#2a2540")+C(4,10,1.2,a)+C(14,10,1.2,a)},
+ pumpkin:{name:"Pumpkin",tail:"flags",d:"M8.2.8H10.6L10.1 3.4C12.1 2.4 14.4 2.8 15.9 4.4C17.3 6.2 17.7 8.4 17.4 10.6C17 14.4 14 17 11.4 16.4C10.4 17.5 7.6 17.5 6.6 16.4C4 17 1 14.4.6 10.6C.3 8.4.7 6.2 2.1 4.4C3.6 2.8 5.9 2.4 7.9 3.4Z",
+  art:([a,b,c,t])=>G("#ff8a1f")+R(7.6,0,3.6,3.6,"#3f7d2c")+L("M6 4.4Q3 10 6 15.8M12 4.4Q15 10 12 15.8","#d96a08",.7)+P("M3.8 9L5.8 6.4L7.6 9Z",t)+P("M10.4 9L12.2 6.4L14.2 9Z",t)+P("M4.6 11.6L7 12.8L9 11.6L11 12.8L13.4 11.6Q11.6 15.4 9 15.4T4.6 11.6Z",t)},
+ alien:{name:"Alien",tail:"octopus",d:"M9 .9C14 .9 17.3 4.1 17.3 7.8C17.3 12.6 12 17.4 9 17.4S.7 12.6.7 7.8C.7 4.1 4 .9 9 .9Z",
+  art:([a,b,c,t])=>G(a)+[-1,1].map(s=>E(9+s*3.7,8,2.2,3.2,"#141828",`transform="rotate(${-s*32} ${9+s*3.7} 8)"`)+C(9+s*3.1,6.8,.65,"#fff")).join("")+L("M7.8 13.4q1.2.9 2.4 0",t,.55)+C(9,3.6,1,b)},
+ lion:{name:"Lion",tail:"tuft",d:SHAPES.bloom.d,
+  art:([a,b,c,t])=>G(c)+C(9,9.2,5.4,a)+eyes(8,2.2,1.2)+E(9,11.4,2.3,1.8,"#fff2d8")+P("M8 10.4H10L9 11.6Z",t)+L("M9 11.6v.8q-.7.8-1.4.3M9 12.4q.7.8 1.4.3",t,.4)},
+ crab:{name:"Crab",tail:"fringe",d:"M3 1.5C4.7.9 6.1 2 6.1 3.6L4.8 3.1L5.4 5C6.6 4.4 7.8 4.2 9 4.2S11.4 4.4 12.6 5L13.2 3.1L11.9 3.6C11.9 2 13.3.9 15 1.5C16.7 2.3 16.5 4.9 15.1 6C16.5 7.2 17.3 8.8 17.3 10.4C17.3 13.8 13.6 16.2 9 16.2S.7 13.8.7 10.4C.7 8.8 1.5 7.2 2.9 6C1.5 4.9 1.3 2.3 3 1.5Z",b:[9,16.2],
+  art:([a,b,c,t])=>G(a)+eyes(8.4,2.8,1.6)+L("M6.6 12q2.4 2 4.8 0",t,.65)+C(3.6,11.4,1.1,b)+C(14.4,11.4,1.1,b)},
+ toad:{name:"Mushroom",tail:"bows",d:"M9 .9C14.4.9 17.5 5 17.5 8.6Q17.5 10.3 15.4 10.3H12.5L13.3 15.5Q13.3 17.3 11.4 17.3H6.6Q4.7 17.3 4.7 15.5L5.5 10.3H2.6Q.5 10.3.5 8.6C.5 5 3.6.9 9 .9Z",
+  art:([a,b,c,t])=>G("#fff0da")+R(0,0,18,10.3,a)+C(4.4,6,1.7,b)+C(10,3.4,1.9,b)+C(14.6,7,1.5,b)+shut(12.6,1.7,t)+L("M8 14.4q1 .9 2 0",t,.45)},
+ turtle:{name:"Turtle",tail:"ribbons",d:"M9 .5C10.9.5 11.9 2 11.7 3.8C13 4.2 14 4.9 14.7 5.8L17.4 4.9L16.7 8.2C17.1 9.3 17.1 10.6 16.7 11.8L17.3 15.1L14.4 14.2C13 15.8 11.1 16.4 9 16.4S5 15.8 3.6 14.2L.7 15.1L1.3 11.8C.9 10.6.9 9.3 1.3 8.2L.6 4.9L3.3 5.8C4 4.9 5 4.2 6.3 3.8C6.1 2 7.1.5 9 .5Z",b:[9,16.4],
+  art:([a,b,c,t])=>G(c)+C(9,10.2,5.6,a)+P("M9 7.4L11.6 9V11.6L9 13.2L6.4 11.6V9Z",b)+L("M9 7.4V4.8M11.6 9l2.4-1.4M11.6 11.6l2.4 1.4M9 13.2v2.4M6.4 11.6L4 13M6.4 9L4 7.6",t,.5)+eyes(2.4,1.2,.8)},
+ shark:{name:"Shark",tail:"streamers",d:"M9 .5C11 2.6 12.4 5 12.8 7.4L17.7 11.1L13 11.4C12.6 13 11.8 14.2 11 15L13.5 17.4L9 16.1L4.5 17.4L7 15C6.2 14.2 5.4 13 5 11.4L.3 11.1L5.2 7.4C5.6 5 7 2.6 9 .5Z",b:[9,16.1],
+  art:([a,b,c,t])=>G(a)+P("M5.6 8.6Q9 6.6 12.4 8.6Q12.4 13.6 9 15.6Q5.6 13.6 5.6 8.6Z","#f4f7fb")+eyes(5.6,2,1.05)+P("M6.4 9.4L7.2 10.8L8.1 9.6L9 11L9.9 9.6L10.8 10.8L11.6 9.4Z",t)}};
+for(const[id,b]of Object.entries(BEASTS2))SHAPES[id]={note:"Character",c:[9,9],b:[9,17.2],...b,beast:true};
+
+const LOOKS2=[
+ ["stripesV","flamingo","fringe"],["horizon","sapphire","tuft"],["bigx","mango","ribbons"],["plus","matcha","bows"],
+ ["polka","sakura","twin"],["sunrise","turquoise","flags"],["peaks","violet","chain"],["bigheart","brick","bows"],
+ ["squares","glacier","tuft"],["bolt","tropic","streamers"],["petals","midnight","ribbons"],["tritone","candyfloss","octopus"],
+ ["ripple","maple","fringe"],["quarters","meadow","twin"],["sash","steel","tuft"],["nest","royal","chain"],
+ ["horizon","mango","flags"],["bolt","midnight","tuft"],["petals","sakura","bows"],["sunrise","maple","ribbons"],
+ ["peaks","glacier","tuft"],["stripesV","royal","streamers"],["bigx","flamingo","twin"],["plus","steel","chain"],
+ ["polka","tropic","flags"],["bigheart","sakura","ribbons"],["squares","violet","fringe"],["tritone","matcha","tuft"],
+ ["ripple","sapphire","octopus"],["chevrons","turquoise","bows"],["cross","royal","ribbons"],["rays","mango","twin"],
+ ["xsplit","candyfloss","chain"],["pinwheel","maple","fringe"],["gems","midnight","flags"],["moonstar","sapphire","tuft"],
+ ["horns","brick","streamers"]];
+/* `count` kites of one shape that are not on its shelf yet */
+function fresh(id,from,count,have){const out=[];
+ for(let i=0;out.length<count&&i<LOOKS2.length*3;i++){const[pattern,palette,tail]=LOOKS2[(from+i)%LOOKS2.length];
+  const l={shape:id,pattern,palette:i<LOOKS2.length?palette:Object.keys(PALETTES)[(from+i)%Object.keys(PALETTES).length],tail},c=code(l);
+  if(!have.has(c)){have.add(c);out.push(l)}}
+ return out}
+const code=l=>[l.shape,l.pattern,l.palette,l.tail].join(".");
+const COATS2=["flamingo","sapphire","mango","matcha","sakura","turquoise","violet","glacier","tropic","candyfloss","maple","meadow","royal","midnight","brick","steel"];
+FAMILY.forEach((looks,n)=>{const id=looks[0].shape,have=new Set(looks.map(code));
+ if(SHAPES[id].beast)looks.push(...Array.from({length:8},(_,i)=>({shape:id,pattern:"own",palette:COATS2[(n*3+i)%COATS2.length],tail:SHAPES[id].tail})));
+ else looks.push(...fresh(id,n*7,8,have))});
+Object.assign(NATURAL,{whale:"sapphire",penguin:"mango",bat:"violet",rabbit:"sakura",bear:"cocoa",pig:"flamingo",tiger:"tangerine",robot:"glacier",ghost:"candyfloss",pumpkin:"mango",alien:"meadow",lion:"mango",crab:"maple",toad:"maple",turtle:"matcha",shark:"steel"});
+const coats=[...COATS,...COATS2];
+const newBeasts=Object.keys(BEASTS2).map((id,n)=>[NATURAL[id],...coats.filter(c=>c!==NATURAL[id]).slice(n,n+15)].map(palette=>({shape:id,pattern:"own",palette,tail:SHAPES[id].tail})));
+const newShapes=Object.keys(SHAPES).filter(id=>!SHAPES[id].beast&&!FAMILY.some(f=>f[0].shape===id)).map((id,n)=>{const have=new Set(),first=fresh(id,n*5,16,have);
+ return [...first,...LOOKS.slice(n,n+8).map(([pattern,palette,tail])=>({shape:id,pattern,palette,tail})).filter(l=>!have.has(code(l)))]});
+/* characters first, as before, with the new ones after the old */
+FAMILY.splice(Object.keys(BEASTS).length,0,...newBeasts);
+FAMILY.push(...newShapes);
+/* Kites from around the world: simplified silhouettes, each with a painting after its own tradition. */
+Object.assign(TAILS,{
+ centipede:{name:"Centipede",draw:([x,y],[a,b,c,t])=>L(`M${x} ${y-.4}q2.6 2.6 0 5t0 5.4`,t,.3)+[[.9,1.3,2,a],[1.2,3.9,1.6,b],[0,6.2,1.3,c],[-1,8.3,1,a],[-.4,10.1,.75,b]].map(([dx,dy,r,f])=>L(`M${x+dx-r-1.1} ${y+dy}H${x+dx+r+1.1}`,t,.25)+C(x+dx,y+dy,r,f)).join("")},
+ longcloth:{name:"Long cloth",draw:([x,y],[a,b,c])=>[[a,-1.3,2.1],[b,1.3,-2.1]].map(([f,dx,s])=>P(`M${x+dx-1} ${y-.6}h2c${s} 3.4 ${-s} 6.4 ${s*.5} 11l-1.6-1.2l-.9 1.4c${-s*.8}-4.4 ${s*.9}-7.4 ${-s*.5}-11.2z`,f)).join("")}});
+LOOSE.add("longcloth");
+const W_=(id,region,name,note,d,more)=>({id,region,name,note,d,c:[9,9],b:[9,17.2],tail:"tuft",natural:"ourkite",...more});
+const rays_=(x,y,n,r,f)=>Array.from({length:n},(_,i)=>{const at=k=>`${(x+r*Math.cos(k*2*Math.PI/n)).toFixed(2)} ${(y+r*Math.sin(k*2*Math.PI/n)).toFixed(2)}`;return i%2?"":P(`M${x} ${y}L${at(i)}L${at(i+1)}Z`,f)}).join("");
+const WORLDKITES=[
+ W_("edo","Japan","Edo","Tokyo, painted face","M3.2.8H14.8V16.8H3.2Z",{tail:"twin",natural:"kimono",b:[9,16.8],
+  art:([a,b,c,t])=>G(b)+R(3.2,.8,11.6,3.4,a)+P("M3.2 4.2Q9 8.4 14.8 4.2V7Q9 9.6 3.2 7Z",c)+[-1,1].map(s=>L(`M${9+s*4.4} 8.2L${9+s*1.4} 9.6`,c,1.1)+C(9+s*2.5,10.8,1.2,"#fff")+C(9+s*2.2,11,.65,c)).join("")+P("M5.6 13.6Q9 12.2 12.4 13.6Q9 16.2 5.6 13.6Z",a),
+  over:([a,b,c,t])=>L("M2 1.6Q9-2.4 16 1.6",t,.5)}),
+ W_("hata","Japan","Hata","Nagasaki fighter","M9 .8Q13 4.4 17.2 8.4Q12.6 12 9 17.2Q5.4 12 .8 8.4Q5 4.4 9 .8Z",{tail:"none",natural:"cobalt",
+  art:([a,b,c,t])=>G("#f7f5ee")+P("M-1 8.4H19V19H-1Z",a)+P("M9 3.2L13 8.4H5Z","#d7263d")}),
+ W_("sode","Japan","Sode","Kimono sleeves","M6.4.8H11.6L13 2.4H17.4V10.4H13V17H5V10.4H.6V2.4H5Z",{tail:"twin",natural:"berry",b:[9,17],
+  art:([a,b,c,t])=>G(a)+P("M6.4.8L9 6.4L11.6.8Z",c)+R(0,10.4,18,2,b)+C(3.4,6,1.5,c)+C(14.6,6,1.5,c)+C(9,14.4,1.7,b)}),
+ W_("semi","Japan","Semi","Cicada kite","M9 .8C11.6.8 12.6 2.4 12.4 4.4C15.4 5.6 17.8 9.4 17 15.8C14.6 14.4 12.8 12.6 11.6 10.8L10.4 17H7.6L6.4 10.8C5.2 12.6 3.4 14.4 1 15.8C.2 9.4 2.6 5.6 5.6 4.4C5.4 2.4 6.4.8 9 .8Z",{tail:"ribbons",natural:"emerald",b:[9,17],
+  art:([a,b,c,t])=>G(a)+E(9,10.4,2.6,6.6,t)+[8,10.6,13.2].map(y=>R(6.4,y,5.2,.8,c)).join("")+L("M5.6 6.4L2.6 12.6M12.4 6.4L15.4 12.6",b,.7)+eyes(3.6,2.2,1.2)}),
+ W_("tombi","Japan","Tombi","Black kite hawk","M9 2.2C10.4 2.2 11 3.4 10.9 4.8C13 3.6 15.6 3.6 17.8 5.6L15.4 6.4L17 8.2L14.2 8.4L15.4 10.4C13.6 10.2 12 10.2 10.8 10.8L12.6 16.6L9 14.8L5.4 16.6L7.2 10.8C6 10.2 4.4 10.2 2.6 10.4L3.8 8.4L1 8.2L2.6 6.4L.2 5.6C2.4 3.6 5 3.6 7.1 4.8C7 3.4 7.6 2.2 9 2.2Z",{tail:"none",natural:"cocoa",b:[9,14.8],
+  art:([a,b,c,t])=>G(a)+E(9,9,2.2,5,b)+L("M2.4 6.2L7 7.6M15.6 6.2L11 7.6",t,.6)+eyes(4.2,1.2,.85)+P("M8.3 5.2H9.7L9 6.8Z",c)}),
+ W_("shayan","China","Shayan","Beijing swallow","M9 1.4C11 1.4 12 3 11.8 4.6C13.4 3 16 2.2 17.8 3C17.4 6.4 15 8.8 11.8 9.2L15 17.2L12.2 16.2L9 11.8L5.8 16.2L3 17.2L6.2 9.2C3 8.8.6 6.4.2 3C2 2.2 4.6 3 6.2 4.6C6 3 7 1.4 9 1.4Z",{tail:"none",natural:"night",b:[9,11.8],
+  art:([a,b,c,t])=>G(a)+[-1,1].map(s=>C(9+s*5.6,5,1.8,b)+C(9+s*5.6,5,.8,c)+C(9+s*4,13.8,1,c)).join("")+E(9,9.4,2,3.2,"#f7f5ee")+C(9,8.6,.9,b)+eyes(3.9,1.4,1.05)}),
+ W_("longhead","China","Dragon head","Weifang centipede dragon","M2.2.8L5.8 3.4Q9 2.2 12.2 3.4L15.8.8L15.4 5C17.2 6.8 17.6 9 16.6 11C15.6 14.8 12.6 17.2 9 17.2S2.4 14.8 1.4 11C.4 9 .8 6.8 2.6 5Z",{tail:"centipede",natural:"crimson",
+  art:([a,b,c,t])=>G(a)+rays_(9,9.6,24,12,b)+C(9,9.8,5.6,a)+eyes(7.8,2.6,1.7)+P("M5 12.4Q9 11 13 12.4Q9 16.6 5 12.4Z",t)+P("M6.6 12.2L7.4 13.6L8.2 12ZM9.8 12L10.6 13.6L11.4 12.2Z","#fff")+C(9,4.8,1,c),
+  over:([a,b,c,t])=>L("M4.8 12Q.4 12.4-1 15.6M13.2 12Q17.6 12.4 19 15.6",c,.5)}),
+ W_("goldfish","China","Goldfish","Lucky fish","M9 .8C12.8 1.6 14.6 4.8 13.8 8C13.2 10 11.8 11 10.6 11.4C13.8 11.8 17.4 13.6 17.4 17.4C14 15.6 11.4 15.6 9 17.2C6.6 15.6 4 15.6.6 17.4C.6 13.6 4.2 11.8 7.4 11.4C6.2 11 4.8 10 4.2 8C3.4 4.8 5.2 1.6 9 .8Z",{tail:"fringe",natural:"tangerine",
+  art:([a,b,c,t])=>G(a)+[0,1].flatMap(r=>[0,1,2].map(i=>L(`M${5.4+i*2.4-r*1.2} ${7+r*2}a1.2 1.2 0 0 0 2.4 0`,b,.6))).join("")+P("M0 12Q9 9.6 18 12V19H0Z",b)+L("M9 12.4L5 16M9 12.4V16.4M9 12.4L13 16",a,.6)+eyes(4.8,2.8,1.5)}),
+ W_("bangpae","Korea","Bangpae yeon","Shield with a round window","M2.6 1.2H15.4V16.8H2.6ZM9 5.4A3.6 3.6 0 1 0 9.01 5.4Z",{tail:"none",natural:"cherry",b:[9,16.8],
+  art:([a,b,c,t])=>G("#f7f2e4")+R(2.6,1.2,12.8,2.8,a)+C(9,3,1.2,"#ffd417")+P("M2.6 16.8L7 12.6L9 16.8Z","#1f4fd8")+P("M15.4 16.8L11 12.6L9 16.8Z","#d7263d")}),
+ W_("gaori","Korea","Gaori yeon","Stingray","M9 .8L17.6 9Q12.4 10.4 9 17.2Q5.6 10.4.4 9Z",{tail:"streamers",natural:"ocean",
+  art:([a,b,c,t])=>G(a)+C(9,8,3.2,b)+C(9,8,1.6,c)+eyes(4.8,1.5,.9)}),
+ W_("saodieu","Vietnam","Diều sáo","Flute kite","M.4 6.4C4 2.2 14 2.2 17.6 6.4C14.8 11.6 11.8 13.4 9 13.4S3.2 11.6.4 6.4Z",{tail:"longcloth",natural:"earth",c:[9,8],b:[9,13.4],
+  art:([a,b,c,t])=>G(b)+P("M-1 6.4C4 4 14 4 19 6.4V9C13 6.8 5 6.8-1 9Z",a)+L("M9 3.2V13.4M1.6 6.6Q9 5 16.4 6.6",t,.35),
+  over:([a,b,c,t])=>[[4,1.5],[7.6,2.4],[11.4,1.9]].map(([x,w])=>`<rect x="${x}" y=".2" width="${w}" height="2.8" rx=".7" fill="${c}" stroke="${t}" stroke-width=".3"/>`).join("")}),
+ W_("waubulan","Malaysia","Wau bulan","Moon kite","M9 .6C10 3 10.6 3.6 11.6 3.8C14.2 2.4 17.8 3.6 17.6 6.4C17.4 9 14 10 11 9.4L10.4 10.8C13 11.2 15.6 12.8 16.8 15.6C14.6 14 12.2 13.6 10.4 14.2C10 15.6 9.6 16.6 9 17.4C8.4 16.6 8 15.6 7.6 14.2C5.8 13.6 3.4 14 1.2 15.6C2.4 12.8 5 11.2 7.6 10.8L7 9.4C4 10 .6 9 .4 6.4C.2 3.6 3.8 2.4 6.4 3.8C7.4 3.6 8 3 9 .6Z",{tail:"tuft",natural:"ember",b:[9,17.4],
+  art:([a,b,c,t])=>G(a)+[-1,1].map(s=>C(9+s*5,6.4,2.2,b)+C(9+s*5,6.4,1.1,c)+L(`M${9+s*1.4} 6.4q${s*1.4}-2 ${s*2.8} 0`,t,.45)).join("")+E(9,7,1.5,4,b)+C(9,12.4,1.6,c)}),
+ W_("waukucing","Malaysia","Wau kucing","Cat kite","M6 .8L7.8 3.2H10.2L12 .8L12.6 4.6C15 4 17.6 5.2 17.4 7.8C16.8 10.4 13.8 10.8 11.4 10.2L11 11.4C13.4 12 15.2 13.8 15.6 17C13.4 15.4 11 15 9 16.4C7 15 4.6 15.4 2.4 17C2.8 13.8 4.6 12 7 11.4L6.6 10.2C4.2 10.8 1.2 10.4.6 7.8C.4 5.2 3 4 5.4 4.6Z",{tail:"ribbons",natural:"teal",b:[9,16.4],
+  art:([a,b,c,t])=>G(a)+[-1,1].map(s=>P(`M${9+s*1.6} 7.6q${s*3.4}-3 ${s*6} -.4q${-s*2.6} 2.8 ${-s*6} .4z`,b)).join("")+C(9,13.4,2,c)+eyes(5.4,1.5,1)+L("M7.8 7.4q1.2 1 2.4 0",t,.45)}),
+ W_("waumerak","Malaysia","Wau merak","Peacock kite","M9 .8L10.6 3.8C13.6 1.8 17.4 2.6 17.6 5.8C17.6 8.6 14.6 9.6 12.2 9.2C15.2 10.4 16.8 12.8 16.2 15.2C13.6 17.4 4.4 17.4 1.8 15.2C1.2 12.8 2.8 10.4 5.8 9.2C3.4 9.6.4 8.6.4 5.8C.6 2.6 4.4 1.8 7.4 3.8Z",{tail:"fringe",natural:"sapphire",b:[9,16.8],
+  art:([a,b,c,t])=>G(a)+[[4,5.6],[14,5.6],[5,13.4],[9,14.4],[13,13.4]].map(([x,y])=>E(x,y,1.6,2,b)+C(x,y+.2,.9,c)+C(x,y+.3,.4,t)).join("")+E(9,8,1.3,3.6,c)+C(9,4.4,1.1,b)}),
+ W_("waupuyuh","Malaysia","Wau puyuh","Quail kite","M9 .8C10.2 2.8 12 3.4 14 3C16.4 2.8 17.8 4.6 17.2 6.8C16.4 9 13.6 9.4 11.6 8.8L11 11C13.2 12.2 14.4 14.2 14 16.8L9 13.8L4 16.8C3.6 14.2 4.8 12.2 7 11L6.4 8.8C4.4 9.4 1.6 9 .8 6.8C.2 4.6 1.6 2.8 4 3C6 3.4 7.8 2.8 9 .8Z",{tail:"twin",natural:"forest",b:[9,13.8],
+  art:([a,b,c,t])=>G(a)+[-1,1].map(s=>C(9+s*5,5.6,1.7,b)+C(9+s*3.4,13.8,1,b)).join("")+E(9,8.4,1.6,4.4,c)+C(9,5.4,.8,t)}),
+ W_("chula","Thailand","Chula","Five-point fighter","M9 .4L11 5.6L17.6 7.4L12.6 10.4L14.2 17L9 13.4L3.8 17L5.4 10.4L.4 7.4L7 5.6Z",{tail:"none",natural:"lemon",b:[9,13.4],
+  art:([a,b,c,t])=>G("#f4ead2")+rays_(9,9,10,12,"#e9d9ae")+L("M9 .4V13.4M.4 7.4Q9 4.6 17.6 7.4M3.8 17L11 5.6M14.2 17L7 5.6",t,.45)+C(9,9,1.5,c)}),
+ W_("pakpao","Thailand","Pakpao","Long-tailed rival","M9 1.6L15.4 7.4L9 16L2.6 7.4Z",{tail:"longcloth",natural:"flamingo",b:[9,16]}),
+ W_("janggan","Indonesia","Janggan","Balinese serpent","M9 .6C11.4 2.2 11.8 4.2 11.2 5.8C14 5 16.6 6.2 17.6 9C14.8 8.8 12.8 9.6 11.6 11C13 12.4 13.2 14.6 12.2 16.4L9 14.4L5.8 16.4C4.8 14.6 5 12.4 6.4 11C5.2 9.6 3.2 8.8.4 9C1.4 6.2 4 5 6.8 5.8C6.2 4.2 6.6 2.2 9 .6Z",{tail:"longcloth",natural:"crimson",b:[9,14.4],
+  art:([a,b,c,t])=>G(t)+E(9,9.6,2.6,6.6,a)+[7.4,10,12.6].map(y=>L(`M7 ${y}q2 1.6 4 0`,c,.7)).join("")+P("M.4 9C1.4 6.2 4 5 6.8 5.8L6.4 11C5.2 9.6 3.2 8.8.4 9Z",b)+P("M17.6 9C16.6 6.2 14 5 11.2 5.8L11.6 11C12.8 9.6 14.8 8.8 17.6 9Z",b)+eyes(3.8,1.3,1)}),
+ W_("bebean","Indonesia","Bebean","Balinese fish","M9 1C13 1.4 15.4 3.6 15.4 6.4C15.4 9 13 10.4 11.4 11.2L16.8 16.6C13.8 15.6 11.2 15.4 9 13.6C6.8 15.4 4.2 15.6 1.2 16.6L6.6 11.2C5 10.4 2.6 9 2.6 6.4C2.6 3.6 5 1.4 9 1Z",{tail:"streamers",natural:"night",b:[9,13.6],
+  art:([a,b,c,t])=>G(a)+E(9,6.2,5,3.6,b)+E(9,6.2,3,2,"#f7f5ee")+P("M0 11.4H18V19H0Z",c)+eyes(5.8,1.8,1.1)}),
+ W_("pecukan","Indonesia","Pecukan","Balinese leaf","M9 1.2C13 3 17.4 4.4 17.4 7C16.8 11.4 12.4 15 9 17.2C5.6 15 1.2 11.4.6 7C.6 4.4 5 3 9 1.2Z",{tail:"flags",natural:"mango",
+  art:([a,b,c,t])=>G(a)+P("M9 1.2C13 5 13 12 9 17.2C5 12 5 5 9 1.2Z",b)+C(9,8.4,2.4,c)+C(9,8.4,1,t)}),
+ W_("kaghati","Indonesia","Kaghati","Leaf kite of Muna","M9 .6C13.6 3.2 16.4 6 16.4 8.8C16.4 11.6 12.6 14.6 9 17.4C5.4 14.6 1.6 11.6 1.6 8.8C1.6 6 4.4 3.2 9 .6Z",{tail:"bows",natural:"olive",b:[9,17.4],
+  art:([a,b,c,t])=>G("#a98a4b")+[[4.6,3.6],[10.6,5],[3.6,9],[11,10.6],[6.6,12.8]].map(([x,y],i)=>E(x+1,y,3,1.5,i%2?"#8d7136":"#bfa05c",`transform="rotate(${i*37-60} ${x+1} ${y})"`)).join("")+L("M9 .6V17.4M9 5.4L4.4 8M9 8.4L13.6 11M9 11.4L5.8 13.4",t,.4)}),
+ W_("khleng","Cambodia","Khleng ek","Singing bow kite","M9 3.2C11.4 3.2 12.4 4.6 15 4.4C17 4.2 17.8 5.6 17 7.2C15.4 9.4 12.6 9.4 11.2 10.4L14.4 14.8C12.4 17.6 10.2 16.8 9 14.8C7.8 16.8 5.6 17.6 3.6 14.8L6.8 10.4C5.4 9.4 2.6 9.4 1 7.2C.2 5.6 1 4.2 3 4.4C5.6 4.6 6.6 3.2 9 3.2Z",{tail:"longcloth",natural:"gold",b:[9,14.8],
+  art:([a,b,c,t])=>G(a)+L("M2 6.2Q9 8 16 6.2",b,1.3)+C(9,9.6,2.2,b)+C(5.8,13.8,1.3,c)+C(12.2,13.8,1.3,c),
+  over:([a,b,c,t])=>L("M1.4 3.8Q9-1.8 16.6 3.8",c,.6)+L("M2.6 3.4H15.4",t,.3)}),
+ W_("guryon","Philippines","Guryon","Fighting bow kite","M9 .8L12.6 5.2C14.4 4.6 16.4 4.8 17.8 6C16 9.6 12.8 10.6 11.4 11.2L9 17.2L6.6 11.2C5.2 10.6 2 9.6.2 6C1.6 4.8 3.6 4.6 5.4 5.2Z",{tail:"flags",natural:"cobalt",
+  art:([a,b,c,t])=>G(a)+P("M9 .8L12.6 5.2L9 10L5.4 5.2Z",c)+P("M9 10L11.4 11.2L9 17.2L6.6 11.2Z","#d7263d")+C(9,5.4,1.2,t)}),
+ W_("tukkal","South Asia","Tukkal","Two-tier fighter","M9 .8C12.8.8 15.6 3 15.6 5.6L9 10.8L15 14L9 17.2L3 14L9 10.8L2.4 5.6C2.4 3 5.2.8 9 .8Z",{tail:"tuft",natural:"magenta",
+  art:([a,b,c,t])=>G(a)+C(9,4.8,2.8,b)+P("M3 14L9 10.8L15 14L9 17.2Z",c)}),
+ W_("guddi","South Asia","Guddi","Paper kite with a fin","M9 .8L16.8 8L11 13.4L13.4 17.2H4.6L7 13.4L1.2 8Z",{tail:"none",natural:"lagoon",
+  art:([a,b,c,t])=>G(a)+P("M1.2 8H16.8L9 15Z",b)+P("M9 13.6L13.4 17.2H4.6Z",c)+L("M9 .8V15M1.2 8Q9 1.6 16.8 8",t,.35)}),
+ W_("gudiparan","South Asia","Gudiparan","Afghan fighter","M9 1.8Q13 2.6 17 6.4L9 17.2L1 6.4Q5 2.6 9 1.8Z",{tail:"tuft",natural:"emerald",
+  art:([a,b,c,t])=>G(a)+P("M9 5.4L13.4 9.6L9 15L4.6 9.6Z",b)+C(9,9.8,1.7,c)}),
+ W_("manu","Pacific","Manu tukutuku","Māori birdman","M9 .8C10.8.8 11.8 2.2 11.6 4L17.8 4.8L13.6 8.4L15.6 11.4L11.4 11L12.8 17.2L9 14.8L5.2 17.2L6.6 11L2.4 11.4L4.4 8.4L.2 4.8L6.4 4C6.2 2.2 7.2.8 9 .8Z",{tail:"fringe",natural:"earth",b:[9,14.8],
+  art:([a,b,c,t])=>G("#d9b98a")+L("M2.4 5.8L9 8.4L15.6 5.8M5 10L9 12L13 10M9 6V14.8",t,.7)+[-1,1].map(s=>C(9+s*1.2,3.2,.9,"#f4ecd8")+C(9+s*1.2,3.2,.45,t)).join("")+P("M7 8.6H11L9 10.4Z",a)}),
+ W_("bermuda","Americas","Bermuda","Easter hexagon","M9 .8L16.4 4.8V13L9 17.2L1.6 13V4.8Z",{tail:"bows",natural:"ourkite",
+  art:([a,b,c,t])=>G(a)+rays_(9,9,12,12,b)+C(9,9,4.6,c)+rays_(9,9,8,4.6,"#ffffff")+C(9,9,1.4,t),
+  over:([a,b,c,t])=>L("M4.6 1.4l1 1.4M7 .2l.6 1.6M11 .2l-.6 1.6M13.4 1.4l-1 1.4",b,.9)}),
+ W_("barrilete","Americas","Barrilete","Guatemalan giant round","M9 .6l1.8 1.4 2.2-.5 1 2 2.2.8-.1 2.3 1.5 1.7-1 2 .6 2.2-1.9 1.3-.4 2.2-2.3.1-1.6 1.6-2-1-2 1-1.6-1.6-2.3-.1-.4-2.2L1.4 12.5 2 10.3 1 8.3 2.5 6.6 2.4 4.3 4.6 3.5 5.6 1.5 7.8 2Z",{tail:"flags",natural:"magenta",
+  art:([a,b,c,t])=>G(t)+rays_(9,9,20,11,a)+C(9,9,6,b)+rays_(9,9,12,5.4,c)+C(9,9,3,a)+C(9,9,1.4,"#ffffff")}),
+ W_("pipa","Americas","Pipa","Brazilian fighter","M3.4 1.4H14.6L16.8 6.6L9 17.2L1.2 6.6Z",{tail:"longcloth",natural:"forest",
+  art:([a,b,c,t])=>G("#169b4c")+P("M9 3.4L15 7.8L9 13.4L3 7.8Z","#ffd417")+C(9,8,2.6,"#1b3f9c")+L("M6.8 7.4q2.4-.8 4.6.8","#fff",.5)}),
+ W_("volantin","Americas","Volantín","Chilean square","M9 .8L17.2 9L9 17.2L.8 9Z",{tail:"twin",natural:"cherry",
+  art:([a,b,c,t])=>G("#ffffff")+R(0,9,18,9,"#d7263d")+R(0,0,9,9,"#1b3f9c")+P("M5.6 3.8l.8 2 2.1.1-1.7 1.4.6 2.1-1.8-1.2-1.8 1.2.6-2.1-1.7-1.4 2.1-.1z","#ffffff")}),
+ W_("estrella","Americas","Estrella","Argentine star","M9 .6L11.2 5H16.4L13.6 9L16.4 13H11.2L9 17.4L6.8 13H1.6L4.4 9L1.6 5H6.8Z",{tail:"fringe",natural:"sky",b:[9,17.4],
+  art:([a,b,c,t])=>G(a)+rays_(9,9,12,12,"#ffffff")+C(9,9,3,b)+C(9,9,1.4,c)}),
+ W_("madbull","Americas","Mad bull","Trinidad roarer","M1 3L5.6 4.2L9 1.4L12.4 4.2L17 3L15.4 9L17 15L12.4 13.8L9 16.6L5.6 13.8L1 15L2.6 9Z",{tail:"streamers",natural:"night",b:[9,16.6],
+  art:([a,b,c,t])=>G(a)+P("M9 1.4L15.4 9L9 16.6L2.6 9Z",b)+C(9,9,3,c)+eyes(8.4,1.5,1),
+  over:([a,b,c,t])=>L("M2 1.4Q9-1.6 16 1.4",c,.8)}),
+ W_("chartaetos","Europe","Chartaetos","Greek paper eagle","M5 1.4H13L17 9L13 16.6H5L1 9Z",{tail:"chain",natural:"cobalt",b:[9,16.6],
+  art:([a,b,c,t])=>G("#ffffff")+rays_(9,9,12,12,"#1f4fd8")+C(9,9,3.2,"#ffcf33")+C(9,9,1.5,"#d7263d"),
+  over:([a,b,c,t])=>L("M3.4 3.4L1.4 2.2M2.4 5.6L.2 4.8M14.6 3.4L16.6 2.2M15.6 5.6L17.8 4.8",b,.8)}),
+ W_("peartop","Europe","Pear-top","English classic","M9 .8C13.4.8 16.2 3.2 16.2 6.4C16.2 9.6 12 13.4 9 17.2C6 13.4 1.8 9.6 1.8 6.4C1.8 3.2 4.6.8 9 .8Z",{tail:"bows",natural:"coral"}),
+ W_("arch","Europe","Arch top","Bowed crown","M1.4 6.6C3 2.4 5.8.8 9 .8S15 2.4 16.6 6.6L9 17.2Z",{tail:"bows",natural:"plum"}),
+ W_("roller","Europe","Roller","Pearson's two sails","M4.6.8H13.4V5.8L17.6 8.6L13.4 12V16.8H4.6V12L.4 8.6L4.6 5.8ZM6 7.4V10.6H12V7.4Z",{tail:"none",natural:"slate",b:[9,16.8]}),
+ W_("cody","Europe","Cody war kite","Winged double box","M9 .6L12 4.2L17.8 3L15.2 7.2H12.4V10.4L17.2 12.6L14 17L11.4 14.6H6.6L4 17L.8 12.6L5.6 10.4V7.2H2.8L.2 3L6 4.2Z",{tail:"none",natural:"earth",b:[9,14.6]}),
+ W_("eddy","Modern","Eddy","Tailless bowed diamond","M9 1L17.2 6.2L9 17.2L.8 6.2Z",{tail:"none",natural:"sapphire"}),
+ W_("boxkite","Modern","Box","Hargrave, Australia","M3 1H15V6.4H3ZM3 11.6H15V17H3Z",{tail:"none",natural:"tropic",b:[9,17],
+  over:([a,b,c,t])=>L("M3.4 1V17M14.6 1V17M9 1V17",t,.55)}),
+ W_("conyne","Modern","Conyne","French military kite","M6 1.2H12V5.4L17.8 8.4L12 11.4V16.8H6V11.4L.2 8.4L6 5.4Z",{tail:"twin",natural:"brick",b:[9,16.8]}),
+ W_("tetrahedron","Modern","Tetrahedral","Bell's cells","M9 .8L13.2 8H4.8ZM4.8 9L9 16.4H.6ZM13.2 9L17.4 16.4H9Z",{tail:"tuft",natural:"gold",b:[9,16.4],
+  over:([a,b,c,t])=>L("M4.8 8.4L.8 16.4M13.2 8.4L17.2 16.4M.8 16.4H17.2",t,.4)}),
+ W_("parawing","Modern","Rogallo wing","Flexible wing","M9 1.4C12.4 3 15.8 7.4 17.8 14C14.6 12.2 11.6 12.4 9 15C6.4 12.4 3.4 12.2.2 14C2.2 7.4 5.6 3 9 1.4Z",{tail:"streamers",natural:"flamingo",b:[9,15]}),
+ W_("revo","Modern","Quad line","Four-line stunt","M.4 4.2C5 6.2 13 6.2 17.6 4.2C17.8 8.4 16 12 13.6 13.4C11.8 11.4 10.2 10.6 9 10.6S6.2 11.4 4.4 13.4C2 12 .2 8.4.4 4.2Z",{tail:"streamers",natural:"midnight",c:[9,8],b:[9,10.6]}),
+ W_("surf","Modern","Surf wing","Inflatable arc","M.4 13.6C.8 5.8 4.4 2 9 2S17.2 5.8 17.6 13.6L15.4 14.4C14 9.6 12 7.8 9 7.8S4 9.6 2.6 14.4Z",{tail:"none",natural:"turquoise",c:[9,6],b:[9,7.8]}),
+ W_("genki","Modern","Genki","Workshop hexagon","M9 .8L17.4 5.4L14.6 13.6L9 17.2L3.4 13.6L.6 5.4Z",{tail:"ribbons",natural:"candyfloss"}),
+ W_("snowflake","Modern","Snowflake","Six-arm cellular","M9 .4L10.8 4.4L15.2 3.8L13.8 7.8L17.6 9L13.8 10.2L15.2 14.2L10.8 13.6L9 17.6L7.2 13.6L2.8 14.2L4.2 10.2L.4 9L4.2 7.8L2.8 3.8L7.2 4.4Z",{tail:"none",natural:"glacier",b:[9,17.6]})];
+const REGIONS=[...new Set(WORLDKITES.map(k=>k.region))];
+for(const{id,natural,...k}of WORLDKITES){SHAPES[id]=k;NATURAL[id]=natural}
+/* each in its own painting and colours first, then the same silhouette in other patterns */
+const WORLDDRESS=[["quarters","ourkite"],["sash","sky"],["stripes","ember"],["sun","lagoon"],["target","cherry"],["xsplit","sorbet"],["halves","cobalt"],["rainbow","candyfloss"],["chevrons","teal"],["tritone","midnight"],["petals","sakura"],["horizon","sunset"],["nest","grape"],["bigx","mango"],["waves","ocean"],["frame","kimono"]];
+FAMILY.unshift(...WORLDKITES.map(({id},n)=>{const k=SHAPES[id],home=NATURAL[id];
+ const colours=[home,...["crimson","cobalt","emerald","tangerine","night","gold","berry","aqua","lilac","cocoa"].filter(c=>c!==home)];
+ const painted=k.art?colours.slice(0,8).map(palette=>["own",palette]):[];
+ const dressed=Array.from({length:k.art?8:16},(_,i)=>WORLDDRESS[(n*5+i)%WORLDDRESS.length]);
+ return [...painted,...dressed].map(([pattern,palette])=>({shape:id,pattern,palette,tail:k.tail}))}));
+let chosen={...FAMILY.find(f=>f[0].shape==="diamond")[0]},asKite=false,own=false;
+const kiteOf=look=>({...SHAPES[look.shape],...look,id:look.shape});
+document.getElementById("clips").innerHTML=Object.entries(SHAPES).map(([id,s])=>`<clipPath id="${id}-sail"><path d="${s.d}"/></clipPath>`).join("")+blendDefs.join("");
+/* the sail in its colours; `fine` adds the spars, which only blur a small mark */
+const four=(k,fine)=>{const p=PALETTES[k.palette];return `${k.over?k.over(p):""}<g clip-path="url(#${k.id}-sail)">${PATTERNS[k.pattern].draw(k,p)}${fine&&!k.art?`<path d="M${k.c[0]} -1V19M-1 ${k.c[1]+1.4}Q${k.c[0]} ${k.c[1]-4.6} 19 ${k.c[1]+1.4}" fill="none" stroke="${p[3]}" stroke-width=".28" opacity=".7"/>`:""}</g>`};
+/* each kite starts its flight at its own moment */
+const beat=l=>{let n=0;for(const c of l.shape+l.pattern+l.palette+l.tail)n=(n*31+c.charCodeAt(0))%997;return -(n%340)/100};
+const flown=look=>{const k=kiteOf(look);return `<svg viewBox="-3 -2 24 31" aria-hidden="true"><g class="fly" style="animation-delay:${beat(look)}s"><g class="${LOOSE.has(k.tail)?"strands":"rope"}" style="transform-origin:${k.b[0]}px ${k.b[1]}px">${TAILS[k.tail].draw(k.b,PALETTES[k.palette])}</g>${four(k,true)}</g></svg>`};
+const edge=(k,c,extra="")=>`<path d="${k.d}" fill="none" stroke="${c}" stroke-width="1.4" stroke-linejoin="round" ${extra}/>`;
+const tickMark=`<path d="M6.2 8.8l2 2 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`;
+const cross=`<path d="M6.9 6.9l4.2 4.2M11.1 6.9l-4.2 4.2" stroke="var(--surface)" stroke-width="1.7" stroke-linecap="round"/>`;
+function sail(s,k){
+ if(s==="none")return edge(k,"var(--ink3)",'stroke-dasharray="2 2.4"');
+ if(s==="quiet")return edge(k,"var(--ink3)");
+ if(s==="working")return `<path d="${k.d}" fill="var(--blue)" clip-path="url(#${k.id}-r)"/>`+edge(k,"var(--blue)");
+ if(s==="done")return `<path d="${k.d}" fill="var(--green)"/>`+edge(k,"var(--green)")+tickMark;
+ if(s==="failed")return `<path d="${k.d}" fill="var(--red)"/>`+edge(k,"var(--red)")+cross;
+ return four(k)}
+function icon(s,k){
+ if(asKite||s==="need")return sail(s,k);
+ const ring=(c,extra="")=>`<circle cx="9" cy="9" r="7" fill="none" stroke="${c}" stroke-width="1.6" ${extra}/>`;
+ if(s==="none")return ring("var(--ink3)",'stroke-dasharray="2.2 2.6"');
+ if(s==="quiet")return ring("var(--ink3)");
+ if(s==="working")return ring("var(--blue)")+`<path d="M9 4.8a4.2 4.2 0 0 1 0 8.4z" fill="var(--blue)"/>`;
+ if(s==="done")return `<circle cx="9" cy="9" r="7.8" fill="var(--green)"/><path d="M5.4 9.2l2.4 2.4 4.8-5" fill="none" stroke="var(--surface)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+ return `<circle cx="9" cy="9" r="7.8" fill="var(--red)"/><path d="M6.3 6.3l5.4 5.4M11.7 6.3l-5.4 5.4" stroke="var(--surface)" stroke-width="1.8" stroke-linecap="round"/>`}
+/* the shape of workspace i, or of everything */
+const shape=i=>kiteOf(own&&i!==undefined?FAMILY[(i*5+1)%FAMILY.length][(i*3)%8]:chosen);
+/* a small kite keeps its tail; only the one that asks, and the marks, fly */
+const INK={none:"var(--ink3)",quiet:"var(--ink3)",working:"var(--blue)",done:"var(--green)",failed:"var(--red)"};
+const TAILED="-3 -2 24 31";
+const small=(k,s)=>{const ink=INK[s],p=ink?[ink,ink,ink,ink]:PALETTES[k.palette];return `<g${ink?"":` class="fly" style="animation-delay:${beat(k)}s"`}><g class="${ink?"":LOOSE.has(k.tail)?"strands":"rope"}" style="transform-origin:${k.b[0]}px ${k.b[1]}px">${TAILS[k.tail].draw(k.b,p)}</g>${s?sail(s,k):four(k)}</g>`};
+const svg=(s,i)=>asKite||s==="need"?`<svg class="ico tailed" viewBox="${TAILED}" aria-hidden="true">${small(shape(i),s)}</svg>`:`<svg class="ico" viewBox="0 0 18 18" aria-hidden="true">${icon(s,shape(i))}</svg>`;
+const chev=d=>`<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+function marks(){const asker=W.findIndex(w=>w.s==="need");
+ [["brand",shape()],["askico",shape(asker)]].forEach(([id,k])=>{const e=document.getElementById(id);e.setAttribute("viewBox",TAILED);e.innerHTML=small(k)})}
+const clock=n=>`${Math.floor(n/60)}:${String(n%60).padStart(2,"0")}`;
+const TOTAL=124;let left=84;
+const sub=w=>w.s==="none"?"":w.s==="need"?`Needs you \u00b7 <span class="left">${clock(left)}</span>`:`${S[w.s]} ${w.t}${w.f&&w.s!=="working"?` · ${w.f} file${w.f>1?"s":""}`:""}`;
+let asking=true;
+function dock(){
+ document.getElementById("scroll").innerHTML=W.map((w,i)=>{const s=w.s==="need"&&!asking?"working":w.s;const v={...w,s,t:w.s==="need"&&!asking?"10s":w.t};
+  return `<button class="item ${s}" data-i="${i}" aria-current="${!!w.cur}" aria-label="${w.b}, ${S[s]}">${svg(s,i)}<span class="txt"><span class="n">${short(w.b)}</span>${s==="none"?"":`<span class="s">${sub(v)}</span>`}</span><span class="dots" aria-label="Workspace actions">&middot;&middot;&middot;</span></button>`}).join("");
+ fades();place()}
+const scroll=document.getElementById("scroll"),lane=document.getElementById("lane");
+function fades(){lane.classList.toggle("l",scroll.scrollLeft>2);lane.classList.toggle("r",scroll.scrollLeft<scroll.scrollWidth-scroll.clientWidth-2)}
+function place(){const a=document.getElementById("ask"),app=document.getElementById("app"),it=scroll.querySelector(".item.need");
+ const open=document.getElementById("sheet").classList.contains("show");
+ a.style.display=asking&&!open?"flex":"none";
+ const L=lane.getBoundingClientRect();let side=null;
+ if(it){const r=it.getBoundingClientRect(),mid=r.left+r.width/2;side=mid<L.left+40?"left":mid>L.right-40?"right":null}
+ for(const [name,button,path] of [["left",l,"M8.5 3.5L5 7l3.5 3.5"],["right",r_,"M5.5 3.5L9 7l-3.5 3.5"]]){
+  const calls=side===name;if(button.classList.contains("calls")===calls&&button.innerHTML)continue;button.classList.toggle("calls",calls);
+  const mark=calls?`<svg width="16" height="21" viewBox="${TAILED}">${small(shape(+it.dataset.i))}</svg>`:"";button.innerHTML=name==="left"?chev(path)+mark:mark+chev(path)}
+ if(!it)return;
+ const A=app.getBoundingClientRect(),r=it.getBoundingClientRect(),mid=r.left-A.left+r.width/2,x=Math.max(12,Math.min(mid-230,A.width-474));
+ a.style.left=x+"px";a.style.setProperty("--tail",Math.max(24,Math.min(mid-x,436))+"px");a.classList.toggle("away",!!side)}
+scroll.addEventListener("scroll",()=>{fades();place()});addEventListener("resize",()=>{fades();place()});
+scroll.addEventListener("wheel",e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){scroll.scrollLeft+=e.deltaY;e.preventDefault()}},{passive:false});
+const l=document.querySelector(".arrow.left"),r_=document.querySelector(".arrow.right");
+const page=(button,way)=>button.onclick=()=>{still();const it=scroll.querySelector(".item.need");
+ if(button.classList.contains("calls")&&it)scroll.scrollTo({left:it.offsetLeft-scroll.clientWidth/2+it.offsetWidth/2,behavior:"smooth"});
+ else scroll.scrollBy({left:way*scroll.clientWidth*.7})};
+page(l,-1);page(r_,1);
+
+/* Drag to scroll. A few pixels of travel make it a drag, which then glides on and is not a click. */
+let hold=null,dragged=false,glide=0;
+const still=()=>{cancelAnimationFrame(glide);scroll.style.scrollBehavior=""};
+scroll.addEventListener("pointerdown",e=>{if(e.button!==0)return;still();dragged=false;hold={x:e.clientX,left:scroll.scrollLeft,last:e.clientX,at:performance.now(),v:0}});
+addEventListener("pointermove",e=>{if(!hold)return;const dx=e.clientX-hold.x;
+ if(!dragged&&Math.abs(dx)<5)return;
+ if(!dragged){dragged=true;scroll.style.scrollBehavior="auto";scroll.classList.add("dragging");menu.style.display="none"}
+ const t=performance.now();hold.v=(e.clientX-hold.last)/Math.max(1,t-hold.at);hold.last=e.clientX;hold.at=t;
+ scroll.scrollLeft=hold.left-dx});
+const release=()=>{if(!hold)return;let v=performance.now()-hold.at<60?hold.v*16:0;hold=null;scroll.classList.remove("dragging");
+ if(!dragged){still();return}
+ const step=()=>{if(Math.abs(v)<.4){still();return}scroll.scrollLeft-=v;v*=.93;glide=requestAnimationFrame(step)};step()};
+addEventListener("pointerup",release);addEventListener("pointercancel",release);
+scroll.addEventListener("click",e=>{if(dragged){e.stopPropagation();e.preventDefault();dragged=false}},true);
+scroll.addEventListener("dragstart",e=>e.preventDefault());
+scroll.addEventListener("wheel",still,{passive:true});
+
+/* timeline: invented but repeatable activity */
+function flights(i,s){let x=(i*17)%38+2,out=[{k:"you",a:x,w:0}];x+=3.5;let n=i;const end=s==="working"||s==="need"?100:Math.min(96,62+(i*13)%34);
+ while(x<end-2){n=(n*5+3)%23;const k=["read","edit","command","read","edit"][n%5];const w=Math.min(2.5+(n%7)*1.35,end-x);out.push({k,a:x,w});x+=w+1.1+(n%3)}
+ if(s==="need")out.push({k:"asked",a:97.6,w:2.4});return out}
+const closed=new Set(["none"]);
+function timeline(){
+ const order=["need","working","failed","done","quiet","none"];
+ let h=`<div class="grid scale"><div><span>27 min ago</span><span>18</span><span>9</span><span>Now</span></div></div>`;
+ for(const g of order){const list=W.map((w,i)=>({...w,i,s:w.s==="need"&&!asking?"working":w.s})).filter(w=>w.s===g);if(!list.length)continue;
+  const open=!closed.has(g);h+=`<button class="group" data-g="${g}" aria-expanded="${open}">${svg(g)}${S[g]}<em>${list.length}</em><span class="chev">${chev("M3.5 5.5L7 9l3.5-3.5")}</span></button>`;
+  if(!open)continue;
+  for(const w of list){const [p,...rest]=w.b.split("/");const name=rest.length?`<span>${p}/</span>${rest.join("/")}`:p;
+   const segs=g==="none"?"":flights(w.i,g).map(f=>`<i class="seg ${f.k}" style="left:${f.a.toFixed(1)}%;${f.k==="you"?"":`width:${f.w.toFixed(1)}%`}" data-tip="${f.k[0].toUpperCase()+f.k.slice(1)} · ${f.a>96?"now":Math.round((100-f.a)*.27)+" min ago"}"></i>`).join("");
+   h+=`<button class="grid line" data-i="${w.i}" aria-current="${!!w.cur}">${svg(g,w.i)}<span class="n" title="${w.b}">${name}</span><span class="track">${segs}</span><span class="m">${w.f?w.f+(w.f>1?" files":" file"):""}</span></button>`}}
+ document.getElementById("rows").innerHTML=h;
+ const now=W.map(w=>w.s==="need"&&!asking?"working":w.s);
+ document.getElementById("counts").innerHTML=["need","working","failed","done"].map(g=>{const n=now.filter(s=>s===g).length;return n?`<span>${svg(g)}${n} ${S[g].toLowerCase()}</span>`:""}).join("")}
+const open=document.getElementById("open");
+function setSheet(on){document.getElementById("peek").style.display="none";document.getElementById("sheet").classList.toggle("show",on);open.innerHTML=chev(on?"M3.5 5.5L7 9l3.5-3.5":"M3.5 8.5L7 5l3.5 3.5")+(on?"Close":"Timeline");document.getElementById("expand").setAttribute("aria-pressed",on);place()}
+open.onclick=()=>setSheet(!document.getElementById("sheet").classList.contains("show"));
+document.getElementById("expand").onclick=()=>open.onclick();
+document.getElementById("theme").onclick=e=>e.target.setAttribute("aria-pressed",document.body.classList.toggle("light"));
+document.getElementById("asking").onclick=()=>setAsking(!asking);
+document.getElementById("narrow").onclick=e=>{const a=document.getElementById("app"),on=a.style.maxWidth!=="800px";a.style.maxWidth=on?"800px":"";e.target.setAttribute("aria-pressed",on);fades();place()};
+const menu=document.getElementById("menu"),hint=document.getElementById("hint");
+document.addEventListener("click",e=>{
+ const d=e.target.closest(".dots");
+ if(d){e.stopPropagation();const b=d.getBoundingClientRect();menu.style.display="block";menu.style.left=Math.max(8,Math.min(b.right-250,innerWidth-258))+"px";menu.style.top=(b.top-menu.offsetHeight-8)+"px";return}
+ menu.style.display="none";
+ const g=e.target.closest(".group");if(g){closed.has(g.dataset.g)?closed.delete(g.dataset.g):closed.add(g.dataset.g);timeline();return}
+ const it=e.target.closest(".item"),row=e.target.closest(".line");
+ if(it||row){pick(+(it||row).dataset.i);if(row){setSheet(false);const t=scroll.querySelector(`.item[data-i="${row.dataset.i}"]`);scroll.scrollTo({left:t.offsetLeft-scroll.clientWidth/2+t.offsetWidth/2,behavior:"smooth"})}}
+});
+function pick(i){W.forEach((w,n)=>w.cur=n===i);const x=scroll.scrollLeft;scroll.style.scrollBehavior="auto";dock();scroll.scrollLeft=x;scroll.style.scrollBehavior="";timeline()}
+
+/* hover card: the whole name and the last 27 minutes, after a short rest */
+const peek=document.getElementById("peek");let wait=0,over=null;
+const hidePeek=()=>{clearTimeout(wait);over=null;peek.style.display="none"};
+scroll.addEventListener("pointerover",e=>{const it=e.target.closest(".item");if(!it||it===over||hold)return;hidePeek();over=it;
+ wait=setTimeout(()=>{const i=+it.dataset.i,w=W[i],s=w.s==="need"&&!asking?"working":w.s;if(s==="need"||menu.style.display==="block")return;
+  const segs=s==="none"?"":flights(i,s).map(f=>`<i class="seg ${f.k}" style="left:${f.a.toFixed(1)}%;${f.k==="you"?"":`width:${f.w.toFixed(1)}%`}"></i>`).join("");
+  peek.innerHTML=`<h4>${svg(s,i)}<span>${w.b}</span></h4><p>${s==="none"?"Not started":`${S[s]} ${w.s==="need"?"10s":w.t}${w.f?` \u00b7 ${w.f} changed file${w.f>1?"s":""}`:""}`}</p>${segs?`<div class="track">${segs}</div><div class="ends"><span>27 min ago</span><span>Now</span></div>`:""}`;
+  peek.style.display="block";const b=it.getBoundingClientRect();peek.style.left=Math.max(8,Math.min(b.left+b.width/2-150,innerWidth-308))+"px";peek.style.top=(b.top-peek.offsetHeight-12)+"px"},380)});
+scroll.addEventListener("pointerout",e=>{if(over&&!over.contains(e.relatedTarget))hidePeek()});
+scroll.addEventListener("pointerdown",hidePeek);scroll.addEventListener("scroll",hidePeek);
+
+/* time left, answering, and the keys */
+const card=document.getElementById("ask"),bar=card.querySelector(".timer i"),leftText=document.getElementById("left");
+function tick(){leftText.textContent=clock(left);bar.style.width=(left/TOTAL*100)+"%";const low=left<=20;leftText.classList.toggle("low",low);bar.classList.toggle("low",low);
+ document.querySelectorAll(".item.need .left").forEach(e=>{e.textContent=clock(left);e.parentElement.classList.toggle("low",low)})}
+setInterval(()=>{if(asking&&left>0){left--;tick()}},1000);
+function setAsking(on){asking=on;if(on)left=84;document.getElementById("asking").setAttribute("aria-pressed",on);dock();timeline();tick()}
+function answer(){if(!asking)return;card.classList.add("leave");setTimeout(()=>{card.classList.remove("leave");setAsking(false)},170)}
+card.querySelectorAll(".btn").forEach(b=>b.addEventListener("click",answer));
+addEventListener("keydown",e=>{
+ if(e.key==="Escape"){menu.style.display="none";hidePeek();setSheet(false)}
+ // Only what is on screen can be answered.
+ if(e.altKey&&["y","n"].includes(e.key.toLowerCase())&&card.style.display!=="none"){e.preventDefault();answer()}});
+document.addEventListener("mousemove",e=>{const s=e.target.closest(".seg");if(!s){hint.style.display="none";return}hint.textContent=s.dataset.tip;hint.style.display="block";hint.style.left=(e.clientX+12)+"px";hint.style.top=(e.clientY-34)+"px"});
+const same=(a,b)=>["shape","pattern","palette","tail"].every(k=>a[k]===b[k]);
+const STATE_NAMES={none:"Idle",quiet:"Quiet",working:"Working",need:"You",done:"Done",failed:"Failed"};
+function gallery(){
+ const k=kiteOf(chosen);
+ document.getElementById("stand").innerHTML=`${flown(chosen)}<span><b>${k.name} \u00b7 ${PATTERNS[chosen.pattern].name}</b><br><small>${chosen.palette} colours, ${TAILS[chosen.tail].name.toLowerCase()}</small></span>
+  <span class="states">${Object.keys(STATE_NAMES).map(s=>`<svg viewBox="0 0 18 18">${sail(s,k)}</svg>`).join("")}${Object.values(STATE_NAMES).map(n=>`<span>${n}</span>`).join("")}</span>`;
+ const opt=(key,value,inner,label)=>`<button class="opt" data-key="${key}" data-value="${value}" aria-pressed="${chosen[key]===value}" title="${label}" aria-label="${label}">${inner}</button>`;
+ const mini=look=>`<svg viewBox="0 0 18 18">${four(kiteOf(look))}</svg>`;
+ document.getElementById("picks").innerHTML=[
+  ["Shape",Object.entries(SHAPES).map(([id,s])=>opt("shape",id,mini({...chosen,shape:id}),s.name))],
+  ["Pattern",Object.entries(PATTERNS).filter(([id])=>id!=="own"||k.art).map(([id,p])=>opt("pattern",id,mini({...chosen,pattern:id}),p.name))],
+  ["Colours",Object.entries(PALETTES).map(([id,p])=>opt("palette",id,`<span class="sw">${p.map(c=>`<i style="background:${shown(c)}"></i>`).join("")}</span>`,id))],
+  ["Tail",Object.entries(TAILS).map(([id,t])=>opt("tail",id,`<svg viewBox="2 13 14 18">${t.draw([9,16],PALETTES[chosen.palette])}</svg>`,t.name).replace('class="opt"','class="opt tailopt"'))]
+ ].map(([h,o])=>`<div><h3>${h}</h3><div class="opts${h==="Colours"?" many":""}">${o.join("")}</div></div>${h==="Colours"?mixer():""}`).join("")+moveRows();
+ const card=l=>`<div class="slot"><button class="kcard" data-look="${code(l)}" aria-pressed="${same(l,chosen)}" aria-label="${code(l)}" title="${code(l)}">${flown(l)}</button><button class="fav" data-fav="${code(l)}" aria-pressed="${favourites.has(code(l))}" aria-label="Favourite">&#9829;</button></div>`;
+ document.getElementById("jump").innerHTML=REGIONS.map(r=>`<button class="land" data-to="${WORLDKITES.find(k=>k.region===r).id}">${r}</button>`).join("")+FAMILY.map(f=>`<button data-to="${f[0].shape}">${SHAPES[f[0].shape].name}</button>`).join("");
+ const shelves=document.getElementById("kites");
+ if(!built){built=true;
+  shelves.innerHTML=FAMILY.map((looks,n)=>{const s=SHAPES[looks[0].shape],before=n?SHAPES[FAMILY[n-1][0].shape].region:null;
+   const heading=s.region!==before?`<h2 class="region">${s.region||"More shapes and characters"}</h2>`:"";
+   return `${heading}<div class="family" id="family-${looks[0].shape}"><h3>${s.name}<span>${s.note} \u00b7 ${looks.length}</span></h3><div class="shelf" id="shelf-${n}" data-n="${n}" style="min-height:${Math.ceil(looks.length/10)*136}px"></div></div>`}).join("");
+  const fill=n=>{if(filled.has(n))return;filled.add(n);document.getElementById("shelf-"+n).innerHTML=FAMILY[n].map(card).join("")};
+  if(typeof IntersectionObserver==="undefined")FAMILY.forEach((_,n)=>fill(n));
+  else{const seen=new IntersectionObserver(list=>list.forEach(e=>{if(e.isIntersecting){fill(+e.target.dataset.n);mark();seen.unobserve(e.target)}}),{rootMargin:"600px"});
+   shelves.querySelectorAll(".shelf").forEach(e=>seen.observe(e))}}
+ mark();
+ document.getElementById("parade").innerHTML=`<div class="family"><h3>Tail parade<span>the kite you chose, with each of ${Object.keys(TAILS).length} tails</span></h3><div class="parade">${Object.entries(TAILS).map(([id,t])=>`<button class="kcard" data-look="${code({...chosen,tail:id})}" aria-pressed="${id===chosen.tail}" aria-label="${t.name}">${flown({...chosen,tail:id})}<small>${t.name}</small></button>`).join("")}</div></div>`;
+ document.getElementById("colours").innerHTML=showColours?`<div class="family"><h3>Colour parade<span>the kite you chose in ${Object.keys(PALETTES).length} colourways</span></h3><div class="parade">${Object.keys(PALETTES).map(name=>{const l={...chosen,palette:name};return `<div class="slot"><button class="kcard" data-look="${code(l)}" aria-pressed="${name===chosen.palette}" aria-label="${name}">${flown(l)}<small>${name.startsWith("mix~")?"your mix":name}</small></button><button class="fav" data-fav="${code(l)}" aria-pressed="${favourites.has(code(l))}" aria-label="Favourite">&#9829;</button></div>`}).join("")}</div></div>`:"";
+ document.getElementById("hues").textContent=showColours?"Hide colour parade":"Colour parade";
+ const kept=[...favourites].map(look).filter(Boolean);
+ document.getElementById("favourites").innerHTML=showMine?`<div class="family"><h3>Favourites<span>copy the list below and send it</span></h3>${kept.length?`<div class="shelf">${kept.map(card).join("")}</div><textarea class="codes" readonly onclick="this.select()">${[...favourites].join("\n")}\nmotion ${move.fly}, tail ${move.wag}, speed ${move.pace}</textarea>`:`<p style="color:var(--ink3);font-size:12.5px">Nothing yet. Point at a kite and press the heart.</p>`}</div>`:"";
+ document.getElementById("mine").textContent=showMine?"Hide favourites":`Show my favourites (${favourites.size})`;
+ document.getElementById("total").textContent=`${FAMILY.flat().length} kites: ${Object.keys(SHAPES).length} shapes, ${Object.keys(PATTERNS).length} patterns, ${Object.keys(PALETTES).length} colourways, ${Object.keys(TAILS).length} tails`}
+function look(text){const[shape,pattern,palette,tail]=text.split(".");return SHAPES[shape]&&PATTERNS[pattern]&&paint(palette)&&TAILS[tail]?{shape,pattern,palette,tail}:null}
+/* kept in this browser, when it allows that */
+let showMine=false,favourites=new Set();
+try{favourites=new Set(JSON.parse(localStorage.getItem("ourkite-kites")||"[]").filter(look))}catch(e){}
+function keep(text){favourites.has(text)?favourites.delete(text):favourites.add(text);try{localStorage.setItem("ourkite-kites",JSON.stringify([...favourites]))}catch(e){}gallery()}
+let built=false,showColours=false;const filled=new Set();
+const mixer=()=>`<div><h3>Mix your own</h3><div class="opts">${PALETTES[chosen.palette].map((c,i)=>`<label class="well" title="${["Ground","First","Second","Thread"][i]}"><input type="color" value="${flat(c)}" data-well="${i}"><span>${["Ground","First","Second","Thread"][i]}</span></label>`).join("")}<button class="opt moveopt" data-mix="random">Mix at random</button></div></div>`;
+/* how kites move: one choice for the whole page, kept apart from a kite's code */
+const MOVES={fly:["Flight",[["sway","Sway"],["float","Float"],["pendulum","Pendulum"],["eight","Figure eight"],["circle","Circle"],["gust","Gusts"],["dive","Dive and climb"],["flutter","Flutter"],["bank","Banking"],["breathe","Breathe"],["bounce","Bounce"],["drift","Drift"],["loop","Loop the loop"],["jitter","Strong wind"],["still","Still"]]],wag:["Tail motion",[["natural","Natural"],["wave","Long wave"],["whip","Whip"],["stretch","Stretch"],["whirl","Whirl"],["quiver","Quiver"],["trail","Blown aside"],["still","Still"]]],pace:["Speed",[["1.8","Calm"],["1","Normal"],["0.55","Lively"],["0.3","Wild"]]]};
+let move={fly:"sway",wag:"natural",pace:"1"};
+try{const kept=JSON.parse(localStorage.getItem("ourkite-motion")||"{}");for(const k in MOVES)if(MOVES[k][1].some(([v])=>v===kept[k]))move[k]=kept[k]}catch(e){}
+function fly(){document.body.setAttribute("data-fly",move.fly);document.body.setAttribute("data-wag",move.wag);document.body.setAttribute("style",`--pace:${move.pace}`)}
+const moveRows=()=>Object.entries(MOVES).map(([key,[title,options]])=>`<div><h3>${title}</h3><div class="opts">${options.map(([v,label])=>`<button class="opt moveopt" data-move="${key}" data-value="${v}" aria-pressed="${move[key]===v}">${label}</button>`).join("")}</div></div>`).join("");
+/* which cards are the chosen one and which are favourites, without drawing them again */
+function mark(){const now=code(chosen);
+ document.querySelectorAll("#kites .kcard").forEach(c=>c.setAttribute("aria-pressed",c.dataset.look===now));
+ document.querySelectorAll("#kites .fav").forEach(f=>f.setAttribute("aria-pressed",favourites.has(f.dataset.fav)))}
+function choose(look){if(look.pattern==="own"&&!SHAPES[look.shape].art)look={...look,pattern:"quarters"};chosen=look;own=false;document.getElementById("own").setAttribute("aria-pressed",false);redraw()}
+/* redraws everything that shows a shape */
+function redraw(){const x=scroll.scrollLeft;document.querySelectorAll(".arrow").forEach(a=>{a.innerHTML="";a.classList.remove("calls")});marks();dock();scroll.scrollLeft=x;timeline();gallery();tick();place()}
+["kites","favourites","parade","colours"].forEach(id=>document.getElementById(id).addEventListener("click",e=>{
+ const heart=e.target.closest(".fav");if(heart)return keep(heart.dataset.fav);
+ const c=e.target.closest(".kcard");if(c)choose(look(c.dataset.look))}));
+const any=o=>{const k=Object.keys(o);return k[Math.floor(Math.random()*k.length)]};
+document.getElementById("random").onclick=()=>choose({shape:any(SHAPES),pattern:any(PATTERNS),palette:any(PALETTES),tail:any(TAILS)});
+document.getElementById("mine").onclick=()=>{showMine=!showMine;gallery()};
+document.getElementById("hues").onclick=()=>{showColours=!showColours;gallery()};
+document.getElementById("mixall").onclick=()=>choose({...chosen,palette:randomMix()});
+function motion(on){document.body.classList.toggle("still",!on);document.getElementById("motion").textContent=on?"Pause motion":"Play motion"}
+document.getElementById("motion").onclick=()=>motion(document.body.classList.contains("still"));
+/* someone who asked their system for less movement gets still kites until they say otherwise */
+if(typeof matchMedia==="function"&&matchMedia("(prefers-reduced-motion: reduce)").matches)motion(false);
+document.getElementById("jump").addEventListener("click",e=>{const b=e.target.closest("button");if(b)document.getElementById("family-"+b.dataset.to).scrollIntoView({behavior:"smooth",block:"start"})});
+document.getElementById("picks").addEventListener("change",e=>{const well=e.target.dataset.well;if(well===undefined)return;
+ const colours=PALETTES[chosen.palette].map(flat);colours[+well]=e.target.value;choose({...chosen,palette:mixOf(colours)})});
+document.getElementById("picks").addEventListener("click",e=>{const o=e.target.closest(".opt");if(!o)return;
+ if(o.dataset.mix)return choose({...chosen,palette:randomMix()});
+ if(!o.dataset.move)return choose({...chosen,[o.dataset.key]:o.dataset.value});
+ move[o.dataset.move]=o.dataset.value;try{localStorage.setItem("ourkite-motion",JSON.stringify(move))}catch(err){}
+ motion(true);fly();gallery()});
+document.getElementById("asKite").onclick=e=>{asKite=!asKite;e.target.setAttribute("aria-pressed",asKite);redraw()};
+document.getElementById("own").onclick=e=>{own=!own;e.target.setAttribute("aria-pressed",own);if(own&&!asKite){asKite=true;document.getElementById("asKite").setAttribute("aria-pressed",true)}redraw()};
+fly();marks();dock();timeline();setSheet(false);tick();gallery();
+</script>
+</body>
+</html>
